@@ -4,6 +4,8 @@ All notable changes to TaskForge are recorded here.
 
 ## Unreleased
 
+- KAN-81: dependency audit refresh. npm no longer flags picomatch (GHSA-fc5q-39xc-vjpf), so its audit exception is removed and `.github/audit-exceptions.json` is empty. Patched releases clear the new advisories: react-router and react-router-dom 7.18.7 (production), cross-spawn 7.1.2, minimatch 11.0.10 and glob 14.0.7 (build and test tools). Production and full audits report 0.
+
 - KAN-80: the CI audit gate keeps zero production vulnerabilities with no exceptions, and tolerates only owner-approved, dated, development-only advisories listed in `.github/audit-exceptions.json`. First entry: picomatch GHSA-fc5q-39xc-vjpf (no fixed release; build and test tools only), expiring 2026-12-18.
 
 - KAN-79: password reset. "Forgot password?" on sign-in leads to `/forgot-password`, which emails a one-time reset link when email is configured (`RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL`; off by default) and says so plainly when it is not. `/reset-password` sets a new password under the registration policy. Links carry a 256-bit token in the URL fragment, are stored only as a SHA-256 hash, work once, expire after 30 minutes and are replaced by any newer link; forgot-password answers the same for every address and is rate limited. Owners can also print a link with `npm run auth:reset-link --workspace server -- --email <address>`.
