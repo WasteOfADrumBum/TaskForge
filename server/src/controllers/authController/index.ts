@@ -1,6 +1,5 @@
 import type { Request, Response } from 'express';
 import bcrypt from 'bcrypt';
-import jwt from 'jsonwebtoken';
 import { createUser, findUserByEmail } from '../../services/authService';
 import {
   consumePasswordResetToken,
@@ -9,7 +8,7 @@ import {
   setUserPassword,
 } from '../../services/passwordResetService';
 import { getResetEmailConfig, sendPasswordResetEmail } from '../../services/mailService';
-import { requireEnv } from '../../config/env';
+import { signSessionToken } from '../../services/sessionService';
 
 type Credentials = { email: string; password: string };
 
@@ -106,7 +105,7 @@ export const login = async (req: Request, res: Response) => {
       return res.status(401).json({ message: 'Invalid credentials' });
     }
 
-    const token = jwt.sign({ id: user.id }, requireEnv('JWT_SECRET'), { expiresIn: '7d' });
+    const token = signSessionToken(String(user.id), user.tokenVersion ?? 0);
 
     return res.json({ message: 'Logged in successfully', token });
   } catch {
