@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken';
-import { isValidObjectId } from 'mongoose';
 import { requireEnv } from '../../config/env';
 import { User } from '../../models/userModel';
+import { isObjectIdString } from '../../utils/objectId';
 
 export const SESSION_TTL = '7d';
 
@@ -18,7 +18,7 @@ export const readTokenVersion = (payload: { v?: unknown }) =>
 // The account's current version. An id with no account record has nothing to revoke and counts
 // as version 0, which keeps the behaviour from before KAN-82 for such tokens.
 export const findSessionVersion = async (userId: string): Promise<number> => {
-  if (!isValidObjectId(userId)) return 0;
+  if (!isObjectIdString(userId)) return 0;
   const user = await User.findById(userId).select('tokenVersion').lean<{ tokenVersion?: number }>();
   return user?.tokenVersion ?? 0;
 };

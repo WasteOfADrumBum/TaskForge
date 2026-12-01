@@ -45,6 +45,7 @@ describe('sessionService', () => {
 
   it('does not query the database for an id that is not an ObjectId', async () => {
     await expect(findSessionVersion('owner')).resolves.toBe(0);
+    await expect(findSessionVersion('twelve-chars')).resolves.toBe(0);
     expect(User.findById).not.toHaveBeenCalled();
   });
 
