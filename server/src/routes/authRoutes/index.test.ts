@@ -98,6 +98,7 @@ describe('auth routes', () => {
     expect(response.body.token).toEqual(expect.any(String));
     const payload = jwt.verify(response.body.token, process.env.JWT_SECRET!) as JwtPayload;
     expect(payload.id).toBe('user-id');
+    expect(payload.v).toBe(0);
     expect(payload.exp! - payload.iat!).toBe(7 * 24 * 60 * 60);
   });
 
@@ -123,5 +124,23 @@ it('keeps an existing bcrypt password longer than 72 bytes usable at login', asy
   expect(response.status).toBe(200);
   expect(jwt.verify(response.body.token, process.env.JWT_SECRET!)).toMatchObject({
     id: 'legacy-user',
+  });
+});
+
+it('puts the account session version in the sign-in token', async () => {
+  const password = 'Synthetic password 2026!';
+  mockedFindUserByEmail.mockResolvedValue({
+    id: 'versioned-user',
+    email: 'versioned@example.com',
+    password: await bcrypt.hash(password, 10),
+    tokenVersion: 3,
+  } as never);
+  const response = await request(app)
+    .post('/api/auth/login')
+    .send({ email: 'versioned@example.com', password });
+  expect(response.status).toBe(200);
+  expect(jwt.verify(response.body.token, process.env.JWT_SECRET!)).toMatchObject({
+    id: 'versioned-user',
+    v: 3,
   });
 });

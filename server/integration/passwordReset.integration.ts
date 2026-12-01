@@ -85,3 +85,22 @@ it('lets only one of two simultaneous uses of a link succeed', async () => {
   ]);
   expect(results.map((result) => result.status).sort()).toEqual([200, 400]);
 });
+
+it('signs out sessions issued before a reset and keeps new sign-ins working', async () => {
+  const current = 'Synthetic session password 2026!';
+  const token = await createPasswordResetToken(userId);
+  expect((await reset(token, current)).status).toBe(200);
+  const before = (await login(current)).body.token as string;
+  const tasks = (bearer: string) =>
+    request(app).get('/api/tasks').set('Authorization', `Bearer ${bearer}`);
+  expect((await tasks(before)).status).toBe(200);
+
+  const next = 'Synthetic session password two 2026!';
+  expect((await reset(await createPasswordResetToken(userId), next)).status).toBe(200);
+  const revoked = await tasks(before);
+  expect(revoked.status).toBe(401);
+  expect(revoked.body).toEqual({ message: 'Invalid or expired token' });
+
+  const after = (await login(next)).body.token as string;
+  expect((await tasks(after)).status).toBe(200);
+});

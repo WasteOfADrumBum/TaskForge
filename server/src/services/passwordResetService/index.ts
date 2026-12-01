@@ -49,7 +49,11 @@ export const consumePasswordResetToken = async (token: string, now = new Date())
 };
 
 export const setUserPassword = async (userId: string, passwordHash: string) => {
-  const updated = await User.findByIdAndUpdate(userId, { password: passwordHash });
+  // Bumping tokenVersion signs out every session issued before the reset (KAN-82).
+  const updated = await User.findByIdAndUpdate(userId, {
+    password: passwordHash,
+    $inc: { tokenVersion: 1 },
+  });
   await PasswordReset.deleteMany({ user: userId });
   return Boolean(updated);
 };
