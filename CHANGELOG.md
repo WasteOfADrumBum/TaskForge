@@ -4,7 +4,7 @@ All notable changes to TaskForge are recorded here.
 
 ## Unreleased
 
-- KAN-81: dependency audit refresh. npm no longer flags picomatch (GHSA-fc5q-39xc-vjpf), so its audit exception is removed and `.github/audit-exceptions.json` is empty. Patched releases clear the new advisories: react-router and react-router-dom 7.18.7 (production), cross-spawn 7.1.2, minimatch 11.0.10 and glob 14.0.7 (build and test tools). Production and full audits report 0.
+- KAN-81: dependency audit refresh. npm no longer flags picomatch (GHSA-fc5q-39xc-vjpf) even though the tree still has 4.0.7, so the advisory was most likely withdrawn or narrowed rather than fixed; its audit exception is removed, `.github/audit-exceptions.json` is empty, and the gate fails closed if npm flags it again. Patched releases clear the new advisories: react-router and react-router-dom 7.18.7 (production, with its dependency set-cookie-parser 2.7.3), cross-spawn 7.1.2, minimatch 11.0.10 and glob 14.0.7 (build and test tools, plus @isaacs/nonrecursive-glob-match 1.1.0). Production and full audits report 0.
 
 - KAN-80: the CI audit gate keeps zero production vulnerabilities with no exceptions, and tolerates only owner-approved, dated, development-only advisories listed in `.github/audit-exceptions.json`. First entry: picomatch GHSA-fc5q-39xc-vjpf (no fixed release; build and test tools only), expiring 2026-12-18.
 
