@@ -63,10 +63,13 @@ describe('passwordResetService', () => {
     await expect(consumePasswordResetToken('b'.repeat(64), now)).resolves.toBeNull();
   });
 
-  it('updates the password and removes every outstanding token for that user', async () => {
+  it('updates the password, bumps the session version and removes every outstanding token for that user', async () => {
     jest.mocked(User.findByIdAndUpdate).mockResolvedValueOnce({ id: 'u1' } as never);
     await expect(setUserPassword('u1', 'hash')).resolves.toBe(true);
-    expect(User.findByIdAndUpdate).toHaveBeenCalledWith('u1', { password: 'hash' });
+    expect(User.findByIdAndUpdate).toHaveBeenCalledWith('u1', {
+      password: 'hash',
+      $inc: { tokenVersion: 1 },
+    });
     expect(PasswordReset.deleteMany).toHaveBeenCalledWith({ user: 'u1' });
     jest.mocked(User.findByIdAndUpdate).mockResolvedValueOnce(null);
     await expect(setUserPassword('gone', 'hash')).resolves.toBe(false);

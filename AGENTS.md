@@ -55,7 +55,7 @@ The request flow is `routes → controllers → services → models`:
 - **Controllers** validate input and map results to HTTP status codes. Errors return `{ message }`, and unexpected errors return a generic `500 Server error`.
 - **Services** are thin Mongoose wrappers. Every task, project, and agent query is scoped by `owner`. Keep that scoping on new resource queries and validate referenced resource ownership.
 - `middleware/auth` (`requireAuth`) checks the `Authorization: Bearer <jwt>` header and sets `req.userId` (typed in `src/types/express.d.ts`). All `/api/tasks`, `/api/projects`, and `/api/agents` routes use it.
-- JWTs are signed as `{ id }` and expire in `7d`. Logout is stateless: the server does nothing and the client drops the token.
+- JWTs are signed as `{ id, v }` through `services/sessionService` (`signSessionToken`) and expire in `7d`; never call `jwt.sign` directly. `v` is the user's `tokenVersion`; a completed password reset increments it and `requireAuth` rejects tokens whose `v` differs (a missing `v` counts as 0). Logout is stateless: the server does nothing and the client drops the token. Route unit tests get `findSessionVersion` stubbed to 0 in `jest.setup.ts`.
 - Task enums live in `models/taskModel` (`TASK_STATUSES`, `TASK_PRIORITIES`). Controllers validate against them.
 - Unit route tests mock the service layer with `jest.mock('../../services/...')`. They do not use a real database. Separate `server/integration/*.integration.ts` tests use real models/services against a fresh loopback MongoDB, managed by the root test runner; never use production configuration or reset existing data.
 - Use `requireEnv(name)` from `config/env.ts` to read required env vars at call time.
