@@ -6,6 +6,7 @@ import { useDelayedRequest } from '../../hooks/useDelayedRequest';
 import { useAppSelector } from '../../redux/hooks/typedHooks';
 import { getRunId, type AgentRun, type ReviewDecision } from '../../types/run';
 import { SessionExpiredError } from '../../utils/session';
+import { hostedProviderName } from '../../utils/aiProviderNames';
 import styles from './Runs.module.css';
 
 const outputText = (result: unknown) => {
@@ -194,7 +195,7 @@ function ApprovalPanelContent({ agentId }: { agentId: string }) {
             {selected.executionMode === 'demo'
               ? 'Simulation: canned output, no model called.'
               : selected.executionMode === 'hosted'
-                ? 'Hosted model draft (Google Gemini API).'
+                ? `Hosted model draft (${hostedProviderName(selected.result)}).`
                 : 'Local inference draft.'}
           </p>
           <div>

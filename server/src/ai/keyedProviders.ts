@@ -1,5 +1,6 @@
 import { AIProviderError } from './errors';
-import { createGeminiAdapter } from './gemini';
+import { classifyFailure } from './httpFailure';
+import { createGeminiAdapter, isGeminiKeyShape } from './gemini';
 import { readJson } from './ollama';
 import type { ChatMessage, ProviderAdapter } from './provider';
 
@@ -33,6 +34,15 @@ const GEMINI_ORIGIN = 'https://generativelanguage.googleapis.com/v1beta';
 export const isProviderKeyShape = (value: unknown): value is string =>
   typeof value === 'string' && /^[A-Za-z0-9_.-]{20,300}$/.test(value);
 // Model ids from a provider's own list; bounded and header/URL safe.
+// A key in the shape that provider's adapter will accept, so a key saved now cannot be refused
+// later at run time.
+export const isKeyShapeFor = (provider: KeyedProvider, value: unknown): value is string =>
+  isProviderKeyShape(value) && (provider !== 'gemini' || isGeminiKeyShape(value));
+
+// OpenAI reasoning models (o-series and GPT-5, but not the chat-tuned variants).
+export const isOpenAiReasoningModel = (model: string) =>
+  /^(?:o\d|gpt-5)/.test(model) && !/chat/.test(model);
+
 export const isModelId = (value: unknown): value is string =>
   typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/.test(value);
 
@@ -54,15 +64,9 @@ const send = async (fetchRequest: Fetch, url: string, init: RequestInit, signal:
     // Never surface the underlying error: it can echo request details.
     throw new AIProviderError(signal.aborted ? 'CANCELLED' : 'UNAVAILABLE');
   }
-  // Map the failures a person can act on; bodies are discarded unread so nothing is echoed.
-  if (response.status === 429) {
-    void response.body?.cancel().catch(() => {});
-    throw new AIProviderError('RATE_LIMITED');
-  }
-  if ([400, 401, 403, 404].includes(response.status)) {
-    void response.body?.cancel().catch(() => {});
-    throw new AIProviderError('KEY_REJECTED');
-  }
+  // Map the failures a person can act on; a body is only matched, never surfaced or echoed.
+  const failure = await classifyFailure(response);
+  if (failure) throw failure;
   return readJson(response, signal);
 };
 
@@ -110,16 +114,20 @@ const openAiCompatibleAdapter = (
         body: JSON.stringify({
           model: config.model,
           messages: messages.map(({ role, content }) => ({ role, content })),
-          // OpenAI's newer models take max_completion_tokens; the others take max_tokens.
-          ...(config.provider === 'openai'
-            ? { max_completion_tokens: 4096 }
-            : { max_tokens: 4096 }),
+          // OpenAI's newer models take max_completion_tokens; the others take max_tokens. Reasoning
+          // models spend part of that budget thinking, so they think briefly with more room.
+          ...(config.provider !== 'openai'
+            ? { max_tokens: 4096 }
+            : isOpenAiReasoningModel(config.model)
+              ? { max_completion_tokens: 16000, reasoning_effort: 'low' }
+              : { max_completion_tokens: 4096 }),
         }),
       },
       signal,
     );
     const choice = Array.isArray(result.choices) ? result.choices[0] : undefined;
     const message = isRecord(choice) ? choice.message : undefined;
+    if (isRecord(choice) && choice.finish_reason === 'length') throw new AIProviderError('CUT_OFF');
     if (
       !isRecord(choice) ||
       (choice.finish_reason !== 'stop' && choice.finish_reason !== undefined) ||
@@ -169,6 +177,7 @@ const anthropicAdapter = (config: KeyedConfiguration, fetchRequest: Fetch): Prov
       },
       signal,
     );
+    if (result.stop_reason === 'max_tokens') throw new AIProviderError('CUT_OFF');
     if (result.stop_reason !== 'end_turn' || !Array.isArray(result.content))
       throw new AIProviderError('INVALID_OUTPUT');
     const text = result.content
@@ -215,6 +224,9 @@ const CHAT_MODEL: Record<KeyedProvider, RegExp> = {
 };
 const EXCLUDED =
   /(?:embed|image|imagine|audio|realtime|transcribe|tts|whisper|dall-e|vision-preview|search|moderation|video|voice)/i;
+// OpenAI models that only work on its Responses or Completions APIs, not chat completions.
+const OPENAI_EXCLUDED =
+  /(?:-pro(?:-\d|$)|codex|instruct|deep-research|computer-use|^o1-mini|^o1-preview)/i;
 
 export const listProviderModels = async (
   provider: KeyedProvider,
@@ -225,6 +237,8 @@ export const listProviderModels = async (
   const fetchRequest = options.fetch ?? globalThis.fetch;
   const signal = options.signal ?? AbortSignal.timeout(15_000);
   let ids: unknown[] = [];
+  // Newest first where the provider says when each model was released.
+  const created = new Map<string, number>();
   if (provider === 'gemini') {
     const result = await send(
       fetchRequest,
@@ -254,16 +268,28 @@ export const listProviderModels = async (
       },
       signal,
     );
-    ids = (Array.isArray(result.data) ? result.data : []).map((model) =>
-      isRecord(model) ? model.id : undefined,
-    );
+    ids = (Array.isArray(result.data) ? result.data : []).map((model) => {
+      if (!isRecord(model)) return undefined;
+      const when =
+        typeof model.created === 'number'
+          ? model.created * 1000
+          : typeof model.created_at === 'string'
+            ? Date.parse(model.created_at)
+            : NaN;
+      if (typeof model.id === 'string' && Number.isFinite(when)) created.set(model.id, when);
+      return model.id;
+    });
   }
   const models = [
     ...new Set(
       ids.filter(
-        (id): id is string => isModelId(id) && CHAT_MODEL[provider].test(id) && !EXCLUDED.test(id),
+        (id): id is string =>
+          isModelId(id) &&
+          CHAT_MODEL[provider].test(id) &&
+          !EXCLUDED.test(id) &&
+          !(provider === 'openai' && OPENAI_EXCLUDED.test(id)),
       ),
     ),
-  ].sort();
+  ].sort((a, b) => (created.get(b) ?? 0) - (created.get(a) ?? 0) || a.localeCompare(b));
   return models.slice(0, 100);
 };

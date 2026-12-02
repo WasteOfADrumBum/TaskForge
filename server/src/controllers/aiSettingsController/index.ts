@@ -3,7 +3,7 @@ import { AIProviderError } from '../../ai/errors';
 import {
   isKeyedProvider,
   isModelId,
-  isProviderKeyShape,
+  isKeyShapeFor,
   listProviderModels,
 } from '../../ai/keyedProviders';
 import { getHostedStatus } from '../../ai/provider';
@@ -12,7 +12,7 @@ import {
   AiKeyUnavailableError,
   deleteKey,
   listSavedKeys,
-  readSavedKey,
+  readSavedKeyState,
   saveKey,
   savingKeysAvailable,
 } from '../../services/aiKeyService';
@@ -70,7 +70,7 @@ export const putSavedKey = async (req: Request, res: Response) => {
   const provider = req.params.provider;
   const { key } = body(req);
   if (!isKeyedProvider(provider)) return res.status(404).json({ message: 'Unknown provider' });
-  if (!isProviderKeyShape(key))
+  if (!isKeyShapeFor(provider, key))
     return res.status(400).json({ message: 'That does not look like an API key' });
   try {
     if (await isDemoAccount(owner(req)))
@@ -105,11 +105,24 @@ export const testConnection = async (req: Request, res: Response) => {
   const provider = req.params.provider;
   const { key } = body(req);
   if (!isKeyedProvider(provider)) return res.status(404).json({ message: 'Unknown provider' });
-  if (key !== undefined && !isProviderKeyShape(key))
+  if (key !== undefined && !isKeyShapeFor(provider, key))
     return res.status(400).json({ message: 'That does not look like an API key' });
   try {
-    const apiKey = key ?? (await readSavedKey(owner(req), provider));
-    if (!apiKey) return res.status(400).json({ message: 'Add a key first' });
+    // Demo accounts are throwaway, so they cannot use the site to check keys.
+    if (await isDemoAccount(owner(req)))
+      return res.status(403).json({ message: 'Create an account to test a key.' });
+    let apiKey = key as string | undefined;
+    if (apiKey === undefined) {
+      const saved = await readSavedKeyState(owner(req), provider);
+      if ('state' in saved)
+        return res.status(400).json({
+          message:
+            saved.state === 'unreadable'
+              ? 'Your saved key can no longer be opened. Save it again.'
+              : 'Add a key first',
+        });
+      apiKey = saved.key;
+    }
     const models = await listProviderModels(provider, apiKey);
     return res.json({ ok: true, models });
   } catch (error) {
@@ -117,9 +130,11 @@ export const testConnection = async (req: Request, res: Response) => {
       const message =
         error.code === 'KEY_REJECTED'
           ? 'The provider rejected this key. Check it was copied whole and is active.'
-          : error.code === 'RATE_LIMITED'
-            ? 'The provider is rate limiting this key. Try again in a minute.'
-            : 'The provider could not be reached. Try again in a moment.';
+          : error.code === 'NO_CREDIT'
+            ? 'The key works, but that account has no credit or billing set up yet.'
+            : error.code === 'RATE_LIMITED'
+              ? 'The provider is rate limiting this key. Try again in a minute.'
+              : 'The provider could not be reached. Try again in a moment.';
       return res.status(200).json({ ok: false, code: error.code, message });
     }
     return res.status(503).json({ message: 'Testing is temporarily unavailable' });

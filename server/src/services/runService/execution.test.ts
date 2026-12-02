@@ -672,6 +672,36 @@ describe('hosted free-tier mode (KAN-83)', () => {
     ).rejects.toMatchObject({ status: 400, message: expect.stringMatching(/key and model/) });
   });
 
+  it('explains a missing model, an account without credit, and a cut-off answer', async () => {
+    const chosen = { provider: 'openai' as const, apiKey: ownKey, model: 'gpt-a' };
+    for (const [code, pattern] of [
+      ['MODEL_UNAVAILABLE', /Pick another model/],
+      ['NO_CREDIT', /no credit or billing/],
+      ['CUT_OFF', /stopped before its answer was finished/],
+    ] as const) {
+      const f = fixture(async () => {
+        throw new AIProviderError(code);
+      }, 'openai');
+      await expect(
+        f.executor.execute(owner, id, 'hosted', undefined, false, 'draft', undefined, {
+          ownProvider: chosen,
+        }),
+      ).rejects.toMatchObject({ message: expect.stringMatching(pattern) });
+      expect(f.fail).toHaveBeenCalled();
+    }
+  });
+
+  it('refuses, and audits, a chosen provider the request could not resolve', async () => {
+    const f = fixture(hostedChat, 'gemini');
+    await expect(
+      f.executor.execute(owner, id, 'hosted', undefined, false, 'draft', undefined, {
+        ownProviderError: 'Add a ChatGPT key in Settings first',
+      }),
+    ).rejects.toMatchObject({ status: 400, message: 'Add a ChatGPT key in Settings first' });
+    expect(f.claim).not.toHaveBeenCalled();
+    expect(audit.recordRunDenial).toHaveBeenCalledWith(owner, id, 'invalid-mode', 'execute');
+  });
+
   it('keeps grounded knowledge answers local-only', async () => {
     const f = fixture(hostedChat, 'gemini');
     await expect(

@@ -87,13 +87,17 @@ describe('Gemini adapter', () => {
       adapter(thoughtful).chat([{ role: 'user', content: 'x' }], { signal }),
     ).resolves.toBe('Final');
     for (const [response, code] of [
-      [answer('cut', { finishReason: 'MAX_TOKENS' }), 'INVALID_OUTPUT'],
+      [answer('cut', { finishReason: 'MAX_TOKENS' }), 'CUT_OFF'],
       [answer('   '), 'INVALID_OUTPUT'],
       [reply({ candidates: [] }), 'INVALID_OUTPUT'],
       [reply({ error: { message: 'quota' } }, { status: 429 }), 'RATE_LIMITED'],
       [reply({ error: { message: 'bad key' } }, { status: 400 }), 'KEY_REJECTED'],
       [reply({ error: { message: 'denied' } }, { status: 403 }), 'KEY_REJECTED'],
       [reply({ error: { message: 'down' } }, { status: 503 }), 'UNAVAILABLE'],
+      [
+        reply({ error: { message: 'models/x is not found' } }, { status: 404 }),
+        'MODEL_UNAVAILABLE',
+      ],
     ] as const) {
       await expect(
         adapter(response).chat([{ role: 'user', content: 'x' }], { signal }),

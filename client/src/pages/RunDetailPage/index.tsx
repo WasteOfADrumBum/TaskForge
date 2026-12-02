@@ -26,23 +26,11 @@ import {
 } from '../../types/run';
 import { SessionExpiredError } from '../../utils/session';
 import { HOSTED_DATA_NOTICE, readProviderKey, readTabKey } from '../../utils/providerKey';
-import { getAiSettings, type KeyedProvider } from '../../api/aiSettings';
+import { getAiSettings, type AiChoice, type KeyedProvider } from '../../api/aiSettings';
 import { dataNotice, guideFor } from '../../components/settings/aiProviders';
+import { hostedProviderName } from '../../utils/aiProviderNames';
 
 const KEYED_PROVIDERS: KeyedProvider[] = ['anthropic', 'openai', 'gemini', 'xai', 'meta'];
-const HOSTED_NAMES: Record<string, string> = {
-  gemini: 'Google Gemini API',
-  anthropic: 'Anthropic Claude',
-  openai: 'OpenAI ChatGPT',
-  xai: 'xAI Grok',
-  meta: 'Meta Muse',
-};
-// Which company wrote a recorded hosted draft, from the run's stored result.
-const hostedProviderName = (result: unknown) => {
-  const provider =
-    result && typeof result === 'object' ? (result as { provider?: unknown }).provider : undefined;
-  return (typeof provider === 'string' && HOSTED_NAMES[provider]) || HOSTED_NAMES.gemini;
-};
 import { RunSection, RunStatusBadge, RunText, runDate } from '../../components/runs/RunDisplay';
 
 function DetailContent({
@@ -79,20 +67,26 @@ function DetailContent({
     model: string;
     key?: string;
   } | null>(null);
+  // The saved Settings choice. Hosted runs are offered only once it is known, and never when it
+  // is Simulation only; the server enforces the same choice.
+  const [aiChoice, setAiChoice] = useState<AiChoice | 'loading' | 'unknown'>('loading');
   useEffect(() => {
     if (!token) return;
     const controller = new AbortController();
     getAiSettings(token, controller.signal)
       .then(({ selected, savedKeys }) => {
         const provider = selected.provider;
+        setAiChoice(provider);
         if (!KEYED_PROVIDERS.includes(provider as KeyedProvider) || !selected.model) return;
         const keyed = provider as KeyedProvider;
         const tabKey = readTabKey(keyed) ?? undefined;
         if (!tabKey && !savedKeys.some((entry) => entry.provider === keyed)) return;
         setChosen({ provider: keyed, model: selected.model, ...(tabKey && { key: tabKey }) });
       })
-      // Without settings, hosted runs fall back to the free-mode options below.
-      .catch(() => undefined);
+      // Without settings, the server still applies the saved choice to a hosted run.
+      .catch(() => {
+        if (!controller.signal.aborted) setAiChoice('unknown');
+      });
     return () => controller.abort();
   }, [token]);
   const [workflow, setWorkflow] = useState<RunWorkflow>(askedKnowledge ? 'knowledge' : 'draft');
@@ -176,8 +170,18 @@ function DetailContent({
   const hostedSiteKey = provider?.hosted?.siteKey === true;
   // Hosted drafts use the visitor's own key when one is saved, otherwise the site's key.
   // A saved key works even when the status read failed; the site key needs a confirmed status.
+  const keyedChoice = KEYED_PROVIDERS.includes(aiChoice as KeyedProvider)
+    ? (aiChoice as KeyedProvider)
+    : null;
+  // A provider chosen in Settings but not finished there (no key or model) cannot run yet.
+  const choiceUnfinished = keyedChoice !== null && !chosen;
   const hostedSupported =
-    workflow !== 'knowledge' && (!!chosen || !!ownKey || (hostedSiteKey && !providerError));
+    workflow !== 'knowledge' &&
+    aiChoice !== 'loading' &&
+    aiChoice !== 'simulation' &&
+    aiChoice !== 'local' &&
+    !choiceUnfinished &&
+    (!!chosen || !!ownKey || (hostedSiteKey && !providerError));
   const grounded = parseGroundedRun(run);
   // Knowledge drafts are local-only on the server; simulation is never offered for them.
   const knowledgeBlocked = workflow === 'knowledge' && (mode !== 'local' || !knowledgeSupported);
@@ -515,11 +519,15 @@ function DetailContent({
                           : ownKey
                             ? 'Available here: simulation and a hosted model using the key you saved in Settings for this tab.'
                             : 'Available here: simulation and a hosted model on this site’s free-tier key (limited runs per hour).'
-                        : providerError
-                          ? 'Only simulation is available: this site’s AI status could not be loaded and you have not saved your own key.'
-                          : provider
-                            ? 'Only simulation is available here: this site has no hosted model key and you have not saved your own.'
-                            : 'Checking which AI modes are available…'
+                        : choiceUnfinished
+                          ? `Only simulation is available until you finish setting up ${guideFor(keyedChoice).name} (a key and a model) in Settings.`
+                          : aiChoice === 'simulation'
+                            ? 'Only simulation is available: your AI setting is Simulation only. You can change it in Settings.'
+                            : providerError
+                              ? 'Only simulation is available: this site’s AI status could not be loaded and you have not saved your own key.'
+                              : provider
+                                ? 'Only simulation is available here: this site has no hosted model key and you have not saved your own.'
+                                : 'Checking which AI modes are available…'
                   }
                 >
                   <Select

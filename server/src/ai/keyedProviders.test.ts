@@ -88,7 +88,60 @@ describe('keyed providers', () => {
         messages,
         { signal },
       ),
+    ).rejects.toMatchObject({ code: 'CUT_OFF' });
+    await expect(
+      make(json({ choices: [{ finish_reason: 'stop', message: { content: '  ' } }] })).chat(
+        messages,
+        { signal },
+      ),
     ).rejects.toMatchObject({ code: 'INVALID_OUTPUT' });
+  });
+
+  it('tells apart a missing model, an account without credit, and a cut-off answer', async () => {
+    const make = (response: Response, provider: 'openai' | 'anthropic' = 'openai') =>
+      createKeyedAdapter(
+        { provider, apiKey: key, model: provider === 'openai' ? 'gpt-x' : 'claude-x' },
+        { fetch: jest.fn().mockResolvedValue(response) },
+      );
+    const error = (status: number, body: unknown) => json(body, status);
+    await expect(
+      make(error(404, { error: { message: 'The model does not exist' } })).chat(messages, {
+        signal,
+      }),
+    ).rejects.toMatchObject({ code: 'MODEL_UNAVAILABLE' });
+    await expect(
+      make(error(429, { error: { code: 'insufficient_quota' } })).chat(messages, { signal }),
+    ).rejects.toMatchObject({ code: 'NO_CREDIT' });
+    await expect(
+      make(
+        error(400, { error: { message: 'Your credit balance is too low to access the API' } }),
+        'anthropic',
+      ).chat(messages, { signal }),
+    ).rejects.toMatchObject({ code: 'NO_CREDIT' });
+    await expect(
+      make(
+        json({ stop_reason: 'max_tokens', content: [{ type: 'text', text: 'cut' }] }),
+        'anthropic',
+      ).chat(messages, { signal }),
+    ).rejects.toMatchObject({ code: 'CUT_OFF' });
+  });
+
+  it('lets OpenAI reasoning models think briefly with more room', async () => {
+    const fetch = jest.fn(async () =>
+      json({ choices: [{ finish_reason: 'stop', message: { content: 'ok' } }] }),
+    );
+    for (const model of ['o4-mini', 'gpt-5', 'gpt-4.1', 'gpt-5-chat-latest'])
+      await createKeyedAdapter({ provider: 'openai', apiKey: key, model }, { fetch }).chat(
+        messages,
+        { signal },
+      );
+    const bodies = (fetch.mock.calls as unknown as Array<[string, RequestInit]>).map(([, init]) =>
+      JSON.parse(init.body as string),
+    );
+    expect(bodies[0]).toMatchObject({ max_completion_tokens: 16000, reasoning_effort: 'low' });
+    expect(bodies[1]).toMatchObject({ reasoning_effort: 'low' });
+    expect(bodies[2]).toEqual(expect.not.objectContaining({ reasoning_effort: expect.anything() }));
+    expect(bodies[3]).toEqual(expect.not.objectContaining({ reasoning_effort: expect.anything() }));
   });
 
   it('refuses malformed keys and models before any request', () => {
@@ -132,6 +185,25 @@ describe('keyed providers', () => {
     ]);
     expect(gemini.mock.calls[0][1].headers['x-goog-api-key']).toBe(key);
     expect(gemini.mock.calls[0][0]).not.toContain(key);
+
+    // Newest first, and never a model that only works outside chat completions.
+    const dated = jest.fn().mockResolvedValue(
+      json({
+        data: [
+          { id: 'gpt-4o', created: 100 },
+          { id: 'gpt-5', created: 300 },
+          { id: 'o3-pro', created: 400 },
+          { id: 'gpt-5-codex', created: 500 },
+          { id: 'gpt-3.5-turbo-instruct', created: 50 },
+          { id: 'gpt-4.1', created: 200 },
+        ],
+      }),
+    );
+    await expect(listProviderModels('openai', key, { fetch: dated })).resolves.toEqual([
+      'gpt-5',
+      'gpt-4.1',
+      'gpt-4o',
+    ]);
 
     const anthropic = jest.fn().mockResolvedValue(json({ data: [{ id: 'claude-haiku-5-5' }] }));
     await expect(listProviderModels('anthropic', key, { fetch: anthropic })).resolves.toEqual([

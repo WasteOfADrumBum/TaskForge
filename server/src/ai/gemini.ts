@@ -1,4 +1,5 @@
 import { AIProviderError } from './errors';
+import { classifyFailure } from './httpFailure';
 import { readJson } from './ollama';
 import type { ChatMessage, ProviderAdapter } from './provider';
 
@@ -129,7 +130,8 @@ export const createGeminiAdapter = (
             ...toRequest(messages),
             generationConfig: {
               temperature: 0,
-              maxOutputTokens: 4096,
+              // Thinking models spend part of this budget before they answer.
+              maxOutputTokens: 8192,
               ...(json && { responseMimeType: 'application/json' }),
               ...(schema && { responseJsonSchema: toGeminiSchema(schema) }),
             },
@@ -141,18 +143,14 @@ export const createGeminiAdapter = (
       // Never surface the underlying error: it can echo request details.
       throw new AIProviderError(signal.aborted ? 'CANCELLED' : 'UNAVAILABLE');
     }
-    // Map the two failures a visitor can act on; everything else stays generic. Bodies are
-    // discarded unread so nothing from the request can be echoed.
-    if (response.status === 429) {
-      void response.body?.cancel().catch(() => {});
-      throw new AIProviderError('RATE_LIMITED');
-    }
-    if (response.status === 400 || response.status === 401 || response.status === 403) {
-      void response.body?.cancel().catch(() => {});
-      throw new AIProviderError('KEY_REJECTED');
-    }
+    // Map the failures a visitor can act on; everything else stays generic. A body is only
+    // matched, never surfaced, so nothing from the request can be echoed.
+    const failure = await classifyFailure(response);
+    if (failure) throw failure;
     const result = await readJson(response, signal);
     const candidate = Array.isArray(result.candidates) ? result.candidates[0] : undefined;
+    if (isRecord(candidate) && candidate.finishReason === 'MAX_TOKENS')
+      throw new AIProviderError('CUT_OFF');
     if (
       !isRecord(candidate) ||
       candidate.finishReason !== 'STOP' ||

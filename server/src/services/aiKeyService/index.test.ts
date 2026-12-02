@@ -14,7 +14,9 @@ import {
   AiKeyUnavailableError,
   openKey,
   readEncryptionKey,
+  listSavedKeys,
   readSavedKey,
+  readSavedKeyState,
   saveKey,
   sealKey,
 } from '.';
@@ -88,5 +90,55 @@ describe('aiKeyService', () => {
     await expect(readSavedKey(owner, 'xai')).resolves.toBeNull();
     jest.mocked(AiProviderKey.findOne).mockReturnValueOnce(lean(null));
     await expect(readSavedKey(owner, 'xai')).resolves.toBeNull();
+  });
+
+  it('tells a missing key from one it can no longer open, and flags it in the list', async () => {
+    const lean = (value: unknown) => ({ select: () => ({ lean: async () => value }) }) as never;
+    jest.mocked(AiProviderKey.findOne).mockReturnValueOnce(lean(null));
+    await expect(readSavedKeyState(owner, 'xai')).resolves.toEqual({ state: 'missing' });
+    jest
+      .mocked(AiProviderKey.findOne)
+      .mockReturnValueOnce(lean(sealKey(owner, 'xai', plaintext, randomBytes(32))));
+    await expect(readSavedKeyState(owner, 'xai')).resolves.toEqual({ state: 'unreadable' });
+    const savedAt = new Date();
+    jest.mocked(AiProviderKey.find).mockReturnValueOnce(
+      lean([
+        {
+          provider: 'xai',
+          ...sealKey(owner, 'xai', plaintext, secret),
+          last4: 'abcd',
+          updatedAt: savedAt,
+        },
+        {
+          provider: 'openai',
+          ...sealKey(owner, 'openai', plaintext, randomBytes(32)),
+          last4: 'abcd',
+          updatedAt: savedAt,
+        },
+      ]),
+    );
+    await expect(listSavedKeys(owner)).resolves.toEqual([
+      { provider: 'xai', last4: 'abcd', savedAt },
+      { provider: 'openai', last4: 'abcd', savedAt, unreadable: true },
+    ]);
+  });
+
+  it('will not open a key copied to another account or with a shortened tag', () => {
+    const sealed = sealKey(owner, 'openai', plaintext, secret);
+    expect(() => openKey('ffffffffffffffffffffffff', 'openai', sealed, secret)).toThrow();
+    const short = {
+      ...sealed,
+      tag: Buffer.from(sealed.tag, 'base64').subarray(0, 4).toString('base64'),
+    };
+    expect(() => openKey(owner, 'openai', short, secret)).toThrow();
+  });
+
+  it('turns a save that races another save into a plain update', async () => {
+    jest
+      .mocked(AiProviderKey.updateOne)
+      .mockRejectedValueOnce(Object.assign(new Error('dup'), { code: 11000 }))
+      .mockResolvedValueOnce({} as never);
+    await expect(saveKey(owner, 'openai', plaintext)).resolves.toMatchObject({ last4: 'abcd' });
+    expect(AiProviderKey.updateOne).toHaveBeenCalledTimes(2);
   });
 });

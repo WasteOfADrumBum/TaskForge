@@ -46,9 +46,13 @@ export const openKey = (
   sealed: { ciphertext: string; iv: string; tag: string },
   key: Buffer,
 ) => {
-  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(sealed.iv, 'base64'));
+  const iv = Buffer.from(sealed.iv, 'base64');
+  const tag = Buffer.from(sealed.tag, 'base64');
+  // A full 16-byte tag only: a shortened tag would weaken the integrity check.
+  if (iv.length !== 12 || tag.length !== 16) throw new TypeError('sealed key is malformed');
+  const decipher = createDecipheriv('aes-256-gcm', key, iv, { authTagLength: 16 });
   decipher.setAAD(associated(owner, provider));
-  decipher.setAuthTag(Buffer.from(sealed.tag, 'base64'));
+  decipher.setAuthTag(tag);
   return Buffer.concat([
     decipher.update(Buffer.from(sealed.ciphertext, 'base64')),
     decipher.final(),
@@ -73,13 +77,39 @@ export interface SavedKeySummary {
   provider: KeyedProvider;
   last4: string;
   savedAt: Date;
+  // True when the key is stored but can no longer be opened, for example after the server
+  // secret changed. The person needs to save it again.
+  unreadable?: true;
 }
+interface SealedRow {
+  provider: KeyedProvider;
+  ciphertext: string;
+  iv: string;
+  tag: string;
+  last4: string;
+  updatedAt: Date;
+}
+const opens = (owner: string, row: SealedRow, key: Buffer | null) => {
+  if (!key) return null;
+  try {
+    const plaintext = openKey(owner, row.provider, row, key);
+    return isProviderKeyShape(plaintext) ? plaintext : null;
+  } catch {
+    return null;
+  }
+};
 
 export const listSavedKeys = async (owner: string): Promise<SavedKeySummary[]> => {
   const rows = await AiProviderKey.find({ owner })
-    .select('provider last4 updatedAt')
-    .lean<Array<{ provider: KeyedProvider; last4: string; updatedAt: Date }>>();
-  return rows.map(({ provider, last4, updatedAt }) => ({ provider, last4, savedAt: updatedAt }));
+    .select('provider ciphertext iv tag last4 updatedAt')
+    .lean<SealedRow[]>();
+  const key = readEncryptionKey();
+  return rows.map((row) => ({
+    provider: row.provider,
+    last4: row.last4,
+    savedAt: row.updatedAt,
+    ...(opens(owner, row, key) === null && { unreadable: true as const }),
+  }));
 };
 
 export const saveKey = async (owner: string, provider: KeyedProvider, plaintext: string) => {
@@ -89,30 +119,41 @@ export const saveKey = async (owner: string, provider: KeyedProvider, plaintext:
     throw new TypeError('invalid key');
   await ensureIndex();
   const sealed = sealKey(owner, provider, plaintext, key);
-  await AiProviderKey.updateOne(
-    { owner, provider },
-    { $set: { ...sealed, keyVersion: 1, last4: plaintext.slice(-4) } },
-    { upsert: true },
-  );
+  // keyVersion records which server secret sealed the key. Rotating that secret is not built
+  // yet: after a change, saved keys show as unreadable and must be saved again.
+  const write = () =>
+    AiProviderKey.updateOne(
+      { owner, provider },
+      { $set: { ...sealed, keyVersion: 1, last4: plaintext.slice(-4) } },
+      { upsert: true },
+    );
+  try {
+    await write();
+  } catch (error) {
+    // Two saves at once can race on the unique index; the second becomes a plain update.
+    if ((error as { code?: unknown }).code !== 11000) throw error;
+    await write();
+  }
   return { provider, last4: plaintext.slice(-4) };
 };
 
 export const deleteKey = async (owner: string, provider: KeyedProvider) =>
   (await AiProviderKey.deleteOne({ owner, provider })).deletedCount === 1;
 
-// The saved key for one provider, or null when none is saved or it can no longer be opened (for
-// example after the server secret changed). Never logged.
-export const readSavedKey = async (owner: string, provider: KeyedProvider) => {
-  const key = readEncryptionKey();
-  if (!key) return null;
+// The saved key for one provider, or why there is none: nothing saved, or saved but no longer
+// readable (for example after the server secret changed). Never logged.
+export const readSavedKeyState = async (
+  owner: string,
+  provider: KeyedProvider,
+): Promise<{ key: string } | { state: 'missing' | 'unreadable' }> => {
   const row = await AiProviderKey.findOne({ owner, provider })
-    .select('ciphertext iv tag')
-    .lean<{ ciphertext: string; iv: string; tag: string } | null>();
-  if (!row) return null;
-  try {
-    const plaintext = openKey(owner, provider, row, key);
-    return isProviderKeyShape(plaintext) ? plaintext : null;
-  } catch {
-    return null;
-  }
+    .select('provider ciphertext iv tag last4 updatedAt')
+    .lean<SealedRow | null>();
+  if (!row) return { state: 'missing' };
+  const plaintext = opens(owner, { ...row, provider }, readEncryptionKey());
+  return plaintext === null ? { state: 'unreadable' } : { key: plaintext };
+};
+export const readSavedKey = async (owner: string, provider: KeyedProvider) => {
+  const result = await readSavedKeyState(owner, provider);
+  return 'key' in result ? result.key : null;
 };

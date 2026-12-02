@@ -82,7 +82,7 @@ Read-only smoke evidence on 2026-10-06 at 11:50 UTC: the initial `/ready` respon
 
 ## Turn on saved AI keys
 
-Users can always keep an AI provider key in their browser tab. To let them save keys (encrypted) so they work on any device, add `AI_KEY_ENCRYPTION_KEY` on the Render API service: press Generate for the value (or use 64 random hex characters), then save. Keep it secret and do not change it casually: a new value makes every saved key unreadable, and users would have to add their keys again.
+Users can always keep an AI provider key in their browser tab. To let them save keys (encrypted) so they work on any device, add `AI_KEY_ENCRYPTION_KEY` on the Render API service: press Generate for the value (or use 64 random hex characters), then save. Keep it secret and do not change it casually: a new value makes every saved key unreadable, and users would have to add their keys again. Rotating the secret without that loss is not built yet (each saved key records `keyVersion: 1` for when it is); Settings marks a key it can no longer open so the user knows to save it again.
 
 ## Turn on Google and GitHub sign-in
 

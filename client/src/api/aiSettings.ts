@@ -9,6 +9,8 @@ export interface SavedKey {
   provider: KeyedProvider;
   last4: string;
   savedAt: string;
+  // Stored but no longer readable (the server secret changed); save it again.
+  unreadable?: true;
 }
 export interface AiSettings {
   selected: { provider: AiChoice; model?: string };

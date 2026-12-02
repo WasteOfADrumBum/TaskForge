@@ -138,8 +138,12 @@ describe('AI provider settings', () => {
     const input = screen.getByLabelText('ChatGPT API key');
     await userEvent.type(input, 'not a key');
     await userEvent.click(screen.getByRole('button', { name: 'Save key (encrypted)' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('does not look like a ChatGPT API key');
+    expect(input).toHaveAccessibleDescription(/does not look like a ChatGPT API key/);
+    expect(input).toHaveAttribute('aria-invalid', 'true');
     expect(input).toHaveFocus();
+    // Typing again clears the field's error.
+    await userEvent.type(input, 'x');
+    expect(input).not.toHaveAttribute('aria-invalid', 'true');
     expect(api.saveAiKey).not.toHaveBeenCalled();
   });
 
@@ -154,8 +158,50 @@ describe('AI provider settings', () => {
     show();
     expect(await screen.findByText('Your key: saved, ending in wxyz')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Delete key' }));
+    // Deleting asks first, with focus on the confirmation.
+    expect(api.deleteAiKey).not.toHaveBeenCalled();
+    const confirm = await screen.findByRole('button', { name: 'Yes, delete it' });
+    await waitFor(() => expect(confirm).toHaveFocus());
+    await userEvent.click(confirm);
     expect(api.deleteAiKey).toHaveBeenCalledWith('header.e30.sig', 'meta');
     expect(await screen.findByText('Your key: not added')).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent('Muse key deleted.');
+    // The Delete button is gone, so focus moves to the key field rather than the page.
+    expect(screen.getByLabelText('Muse API key')).toHaveFocus();
+  });
+
+  it('says when a saved key can no longer be opened', async () => {
+    vi.mocked(api.getAiSettings).mockResolvedValue(
+      settings({
+        selected: { provider: 'xai', model: 'grok-4' },
+        savedKeys: [
+          { provider: 'xai', last4: 'abcd', savedAt: '2026-12-02T00:00:00Z', unreadable: true },
+        ],
+      }),
+    );
+    show();
+    expect(
+      await screen.findByText(/can no longer be opened\. Save it again\./),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the provider fixed while a test is running', async () => {
+    vi.mocked(api.getAiSettings).mockResolvedValue(
+      settings({
+        selected: { provider: 'openai', model: 'gpt-a' },
+        savedKeys: [{ provider: 'openai', last4: 'abcd', savedAt: '2026-12-02T00:00:00Z' }],
+      }),
+    );
+    let finish: (value: { ok: true; models: string[] }) => void = () => {};
+    vi.mocked(api.testAiConnection).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Test connection' }));
+    expect(screen.getByLabelText('AI for hosted drafts')).toBeDisabled();
+    finish({ ok: true, models: ['gpt-a'] });
+    await waitFor(() => expect(screen.getByLabelText('AI for hosted drafts')).toBeEnabled());
   });
 });

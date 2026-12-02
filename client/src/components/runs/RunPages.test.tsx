@@ -579,6 +579,29 @@ it('still offers hosted on a saved key when the AI status cannot be loaded', asy
   sessionStorage.clear();
 });
 
+it('offers no hosted run when Settings say Simulation only, or the choice is unfinished', async () => {
+  vi.mocked(api.getRun).mockResolvedValue(
+    run({ status: 'queued', result: null, executionMode: null }),
+  );
+  vi.mocked(api.getRunProviderStatus).mockResolvedValue(hostedStatus(true));
+  for (const [selected, hint] of [
+    [{ provider: 'simulation' }, /your AI setting is Simulation only/],
+    [{ provider: 'openai' }, /finish setting up ChatGPT/],
+  ] as const) {
+    vi.mocked(aiSettings.getAiSettings).mockResolvedValueOnce({
+      selected,
+      savedKeys: [],
+      canSaveKeys: true,
+      freeAvailable: true,
+    });
+    const { unmount } = show();
+    await screen.findByLabelText('Execution mode');
+    await waitFor(() => expect(screen.getByText(hint)).toBeInTheDocument());
+    expect(screen.queryByRole('option', { name: /Hosted model/ })).not.toBeInTheDocument();
+    unmount();
+  }
+});
+
 it('runs on the provider chosen in Settings, naming it and its data use (KAN-85)', async () => {
   vi.mocked(aiSettings.getAiSettings).mockResolvedValueOnce({
     selected: { provider: 'anthropic', model: 'claude-haiku-5-5' },

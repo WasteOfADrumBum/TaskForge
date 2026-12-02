@@ -5,7 +5,7 @@ jest.mock('../../services/aiKeyService', () => {
     listSavedKeys: jest.fn(async () => []),
     saveKey: jest.fn(),
     deleteKey: jest.fn(),
-    readSavedKey: jest.fn(),
+    readSavedKeyState: jest.fn(),
     savingKeysAvailable: jest.fn(() => true),
   };
 });
@@ -27,7 +27,7 @@ import { User } from '../../models/userModel';
 import {
   AiKeyUnavailableError,
   listSavedKeys,
-  readSavedKey,
+  readSavedKeyState,
   saveKey,
 } from '../../services/aiKeyService';
 import { isDemoAccount } from '../../services/demoService';
@@ -103,13 +103,41 @@ describe('AI provider settings API', () => {
     expect(given.body).toEqual({ ok: true, models: ['gpt-a'] });
     expect(listProviderModels).toHaveBeenCalledWith('openai', key);
 
-    jest.mocked(readSavedKey).mockResolvedValueOnce(key);
+    jest.mocked(readSavedKeyState).mockResolvedValueOnce({ key });
     jest.mocked(listProviderModels).mockRejectedValueOnce(new AIProviderError('KEY_REJECTED'));
     const rejected = await request(app).post('/api/ai/test/openai').set(auth).send({});
     expect(rejected.body).toMatchObject({ ok: false, code: 'KEY_REJECTED' });
     expect(JSON.stringify(rejected.body)).not.toContain(key);
 
-    jest.mocked(readSavedKey).mockResolvedValueOnce(null);
+    jest.mocked(readSavedKeyState).mockResolvedValueOnce({ key });
+    jest.mocked(listProviderModels).mockRejectedValueOnce(new AIProviderError('NO_CREDIT'));
+    const broke = await request(app).post('/api/ai/test/openai').set(auth).send({});
+    expect(broke.body).toMatchObject({ ok: false, code: 'NO_CREDIT' });
+
+    jest.mocked(readSavedKeyState).mockResolvedValueOnce({ state: 'missing' });
     expect((await request(app).post('/api/ai/test/openai').set(auth).send({})).status).toBe(400);
+    jest.mocked(readSavedKeyState).mockResolvedValueOnce({ state: 'unreadable' });
+    const unreadable = await request(app).post('/api/ai/test/openai').set(auth).send({});
+    expect(unreadable.body.message).toMatch(/can no longer be opened/);
+  });
+
+  it('refuses key tests from demo accounts and Gemini keys in the wrong shape', async () => {
+    jest.mocked(isDemoAccount).mockResolvedValueOnce(true);
+    const demo = await request(app).post('/api/ai/test/openai').set(auth).send({ key });
+    expect(demo.status).toBe(403);
+    const dotted = await request(app)
+      .post('/api/ai/test/gemini')
+      .set(auth)
+      .send({ key: 'AIza.' + 'x'.repeat(30) });
+    expect(dotted.status).toBe(400);
+    expect(listProviderModels).not.toHaveBeenCalled();
+  });
+
+  it('limits connection tests per user', async () => {
+    jest.mocked(listProviderModels).mockResolvedValue(['gpt-a']);
+    let last = 0;
+    for (let attempt = 0; attempt < 21; attempt += 1)
+      last = (await request(app).post('/api/ai/test/openai').set(auth).send({ key })).status;
+    expect(last).toBe(429);
   });
 });

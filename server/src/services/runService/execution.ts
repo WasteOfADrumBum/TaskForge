@@ -35,7 +35,7 @@ import {
   createKeyedAdapter,
   isKeyedProvider,
   isModelId,
-  isProviderKeyShape,
+  isKeyShapeFor,
   type KeyedConfiguration,
 } from '../../ai/keyedProviders';
 import { isGeminiKeyShape } from '../../ai/gemini';
@@ -63,11 +63,15 @@ export interface ExecuteOptions {
   // The user's chosen bring-your-own-key provider (KAN-85): provider, key and model for this one
   // hosted run. The key came from the request or the user's encrypted saved key; never logged.
   ownProvider?: KeyedConfiguration;
+  // Why the chosen provider could not be used; refused here so the refusal is audited.
+  ownProviderError?: string;
 }
 export const createRunExecutor = (
   options: {
     providerForMode?: (mode: Mode, providerKey?: string) => AIProvider;
     timeoutMs?: number;
+    // Runs on the user's own provider may use a slower model, so they get longer.
+    ownKeyTimeoutMs?: number;
     now?: () => number;
   } = {},
 ) => {
@@ -87,6 +91,9 @@ export const createRunExecutor = (
   const timeoutMs = options.timeoutMs ?? 30000;
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000)
     throw new Error('Invalid run executor deadline');
+  const ownKeyTimeoutMs = options.ownKeyTimeoutMs ?? options.timeoutMs ?? 60000;
+  if (!Number.isInteger(ownKeyTimeoutMs) || ownKeyTimeoutMs < 1 || ownKeyTimeoutMs > 60000)
+    throw new Error('Invalid own-key run deadline');
   const providers = new Map<Mode, { configuration: string; provider: AIProvider }>();
   // Capacity slots: one per mode, and one per owner for runs on their own hosted key.
   const occupied = new Set<string>();
@@ -201,13 +208,15 @@ export const createRunExecutor = (
         400,
         'Explicit demo, local or hosted mode is required',
       );
-    const { providerKey, ownProvider } = executeOptions;
+    const { providerKey, ownProvider, ownProviderError } = executeOptions;
+    if (typeof ownProviderError === 'string')
+      return deny(owner, id, 'invalid-mode', 400, ownProviderError);
     if (
       ownProvider !== undefined &&
       (mode !== 'hosted' ||
         providerKey !== undefined ||
         !isKeyedProvider(ownProvider.provider) ||
-        !isProviderKeyShape(ownProvider.apiKey) ||
+        !isKeyShapeFor(ownProvider.provider, ownProvider.apiKey) ||
         !isModelId(ownProvider.model))
     )
       return deny(owner, id, 'invalid-mode', 400, 'The chosen AI provider settings are not valid');
@@ -224,6 +233,7 @@ export const createRunExecutor = (
           : 'A provider key is used only in hosted mode',
       );
     const slot = mode === 'hosted' && ownKeyRun ? 'hosted:' + owner.toLowerCase() : mode;
+    const runTimeoutMs = ownProvider !== undefined ? ownKeyTimeoutMs : timeoutMs;
     if (
       workflow === 'knowledge' &&
       (mode !== 'local' || !validKnowledgeQuestion(allowed.run.input))
@@ -297,7 +307,7 @@ export const createRunExecutor = (
         owner,
         id,
         allowed.run.version,
-        timeoutMs,
+        runTimeoutMs,
         new Date(),
         mode,
         includeProject,
@@ -316,7 +326,7 @@ export const createRunExecutor = (
       timer = setTimeout(() => {
         abortCause ??= 'expired';
         controller.abort();
-      }, timeoutMs);
+      }, runTimeoutMs);
       // The committed claim and its lifecycle audit precede any provider invocation.
       const current = await authorizeRunDraft(owner, id, includeProject);
       if (!current.allowed) {
@@ -381,7 +391,7 @@ export const createRunExecutor = (
           content: JSON.stringify({ request: running.input, untrustedContext: running.context }),
         },
       ];
-      const options = { signal: controller.signal, timeoutMs: Math.min(remaining, timeoutMs) };
+      const options = { signal: controller.signal, timeoutMs: Math.min(remaining, runTimeoutMs) };
       let proposal: TriageRecommendation['proposal'] | undefined;
       let report: ResearchReport | undefined;
       let technicalPlan: DeveloperPlan | undefined;
@@ -422,7 +432,7 @@ export const createRunExecutor = (
             },
           ],
           groundedSchema(retrieval),
-          { signal: controller.signal, timeoutMs: Math.min(remainingDraft, timeoutMs) },
+          { signal: controller.signal, timeoutMs: Math.min(remainingDraft, runTimeoutMs) },
         );
         if (!groundedSchema(retrieval).validate(structured.value))
           throw new AIProviderError('INVALID_OUTPUT');
@@ -578,6 +588,28 @@ export const createRunExecutor = (
               : providerKey !== undefined
                 ? 'Google rejected the request. Check the key saved in Settings, or use simulation.'
                 : 'The hosted model rejected the request. Try simulation instead.',
+          );
+        if (error.code === 'MODEL_UNAVAILABLE')
+          throw new RunExecutionError(
+            400,
+            ownProvider !== undefined
+              ? 'Your AI provider does not offer that model to your key. Pick another model in Settings.'
+              : 'The hosted model is not available right now. Try simulation instead.',
+          );
+        if (error.code === 'NO_CREDIT')
+          throw new RunExecutionError(
+            400,
+            'Your AI provider account has no credit or billing set up. Add it with that provider, or use simulation.',
+          );
+        if (error.code === 'CUT_OFF')
+          throw new RunExecutionError(
+            503,
+            'The model stopped before its answer was finished. Try a faster model, or run it again.',
+          );
+        if (error.code === 'TIMEOUT')
+          throw new RunExecutionError(
+            503,
+            'The model took too long to answer. Try a faster model, or run it again.',
           );
       }
       throw new RunExecutionError(503, 'Run draft execution failed; no automatic retry');

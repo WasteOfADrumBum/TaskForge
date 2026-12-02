@@ -37,8 +37,14 @@ const AiProviderSettings = () => {
   const [tabKey, setTabKey] = useState<string | null>(null);
   const [status, setStatus] = useState('');
   const [error, setError] = useState<string | null>(null);
+  // A problem with the key field itself, tied to that field for screen readers.
+  const [keyError, setKeyError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [busy, setBusy] = useState<null | 'save' | 'tab' | 'test' | 'delete' | 'choose'>(null);
   const keyRef = useRef<HTMLInputElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  // The provider on screen now. A slow request for another provider must not land on this one.
+  const choiceRef = useRef<AiChoice>('simulation');
   const ids = {
     key: useId(),
     keyHelp: useId(),
@@ -53,6 +59,7 @@ const AiProviderSettings = () => {
     getAiSettings(token, controller.signal)
       .then((loaded) => {
         setSettings(loaded);
+        choiceRef.current = loaded.selected.provider;
         setChoice(loaded.selected.provider);
         setModel(loaded.selected.model ?? '');
         if (isKeyed(loaded.selected.provider)) setTabKey(readTabKey(loaded.selected.provider));
@@ -70,6 +77,7 @@ const AiProviderSettings = () => {
   const hasKey = Boolean(saved || tabKey);
   const say = (message: string) => {
     setError(null);
+    setKeyError(null);
     setStatus(message);
   };
   const fail = (caught: unknown, fallback: string) => {
@@ -77,8 +85,12 @@ const AiProviderSettings = () => {
     setStatus('');
     setError(caught instanceof Error ? caught.message : fallback);
   };
+  const stillOn = (provider: AiChoice) => choiceRef.current === provider;
 
   const pick = (next: AiChoice) => {
+    choiceRef.current = next;
+    setConfirmDelete(false);
+    setKeyError(null);
     setChoice(next);
     setModels([]);
     setModel(next === settings?.selected.provider ? (settings.selected.model ?? '') : '');
@@ -94,38 +106,46 @@ const AiProviderSettings = () => {
     const key = keyInput.trim();
     if (!TAB_KEY_PATTERN.test(key)) {
       setStatus('');
-      setError(`That does not look like a ${guideFor(choice).name} API key. Paste the whole key.`);
+      setError(null);
+      setKeyError(
+        `That does not look like a ${guideFor(choice).name} API key. Paste the whole key.`,
+      );
       keyRef.current?.focus();
       return;
     }
+    const provider = choice;
     setBusy(where);
     try {
       if (where === 'save') {
-        const result = await saveAiKey(token, choice, key);
-        clearTabKey(choice);
-        setTabKey(null);
+        const result = await saveAiKey(token, provider, key);
+        clearTabKey(provider);
         setSettings(
           (current) =>
             current && {
               ...current,
               savedKeys: [
-                ...current.savedKeys.filter((entry) => entry.provider !== choice),
-                { provider: choice, last4: result.last4, savedAt: new Date().toISOString() },
+                ...current.savedKeys.filter((entry) => entry.provider !== provider),
+                { provider, last4: result.last4, savedAt: new Date().toISOString() },
               ],
             },
         );
+        if (!stillOn(provider)) return;
+        setTabKey(null);
         say('Key saved and encrypted. Test the connection to choose a model.');
       } else {
-        if (!saveTabKey(choice, key)) {
+        if (!saveTabKey(provider, key)) {
           setError(
             'This browser blocked tab storage, so the key could not be kept. Nothing was saved.',
           );
           return;
         }
+        if (!stillOn(provider)) return;
         setTabKey(key);
         say('Key kept for this tab only. Test the connection to choose a model.');
       }
       setKeyInput('');
+      // The buttons that were pressed are now disabled, so move focus to the key field.
+      keyRef.current?.focus();
     } catch (caught) {
       fail(caught, 'Unable to save the key');
     } finally {
@@ -133,22 +153,32 @@ const AiProviderSettings = () => {
     }
   };
 
+  const askDelete = () => {
+    setConfirmDelete(true);
+    // Wait for the confirmation to render before moving focus to it.
+    setTimeout(() => confirmRef.current?.focus(), 0);
+  };
   const removeKey = async () => {
     if (!isKeyed(choice)) return;
+    const provider = choice;
+    setConfirmDelete(false);
     setBusy('delete');
     try {
-      if (saved) await deleteAiKey(token, choice);
-      clearTabKey(choice);
-      setTabKey(null);
-      setModels([]);
+      if (saved) await deleteAiKey(token, provider);
+      clearTabKey(provider);
       setSettings(
         (current) =>
           current && {
             ...current,
-            savedKeys: current.savedKeys.filter((entry) => entry.provider !== choice),
+            savedKeys: current.savedKeys.filter((entry) => entry.provider !== provider),
           },
       );
-      say(`${guideFor(choice).name} key deleted.`);
+      if (!stillOn(provider)) return;
+      setTabKey(null);
+      setModels([]);
+      say(`${guideFor(provider).name} key deleted.`);
+      // The Delete button is gone now, so move focus to the key field.
+      keyRef.current?.focus();
     } catch (caught) {
       fail(caught, 'Unable to delete the key');
     } finally {
@@ -158,9 +188,11 @@ const AiProviderSettings = () => {
 
   const test = async () => {
     if (!isKeyed(choice)) return;
+    const provider = choice;
     setBusy('test');
     try {
-      const result = await testAiConnection(token, choice, tabKey ?? undefined);
+      const result = await testAiConnection(token, provider, tabKey ?? undefined);
+      if (!stillOn(provider)) return;
       if (result.ok) {
         setModels(result.models);
         if (!result.models.includes(model)) setModel(result.models[0] ?? '');
@@ -212,18 +244,22 @@ const AiProviderSettings = () => {
         Choose what writes your hosted run drafts. Simulation needs nothing; the others use a key
         from that company, billed to you.
       </p>
-      <div className="os-flex os-flex-col os-gap-2" role="group" aria-labelledby={ids.choice}>
+      <div className="os-flex os-flex-col os-gap-2">
         <label id={ids.choice} htmlFor={ids.choice + '-select'} className="os-font-medium">
           AI for hosted drafts
         </label>
         <Select
           id={ids.choice + '-select'}
           value={choice}
-          disabled={!settings}
+          disabled={!settings || busy !== null}
           onChange={(event) => pick(event.target.value as AiChoice)}
         >
           <option value="simulation">Simulation only (no model, no key)</option>
-          {settings?.freeAvailable && <option value="free">This site’s free model (Gemini)</option>}
+          {(settings?.freeAvailable || choice === 'free') && (
+            <option value="free" disabled={!settings?.freeAvailable}>
+              This site’s free model (Gemini){settings?.freeAvailable ? '' : ' — not available now'}
+            </option>
+          )}
           {PROVIDER_GUIDES.map((entry) => (
             <option key={entry.id} value={entry.id}>
               {entry.name} ({entry.company}) — your key
@@ -267,11 +303,13 @@ const AiProviderSettings = () => {
 
           <p className="os-mt-4 os-mb-0 os-font-medium">
             Your key:{' '}
-            {saved
-              ? `saved, ending in ${saved.last4}`
-              : tabKey
-                ? 'kept for this tab only'
-                : 'not added'}
+            {saved?.unreadable
+              ? `saved, ending in ${saved.last4}, but it can no longer be opened. Save it again.`
+              : saved
+                ? `saved, ending in ${saved.last4}`
+                : tabKey
+                  ? 'kept for this tab only'
+                  : 'not added'}
           </p>
           <form className="os-mt-2" onSubmit={(event) => void storeKey(event, 'save')} noValidate>
             <label htmlFor={ids.key} className="os-font-medium">
@@ -284,10 +322,22 @@ const AiProviderSettings = () => {
               autoComplete="off"
               spellCheck={false}
               value={keyInput}
-              onChange={(event) => setKeyInput(event.target.value)}
-              aria-describedby={ids.keyHelp}
-              aria-invalid={Boolean(error && keyInput)}
+              onChange={(event) => {
+                setKeyInput(event.target.value);
+                setKeyError(null);
+              }}
+              aria-describedby={keyError ? `${ids.keyError} ${ids.keyHelp}` : ids.keyHelp}
+              aria-invalid={Boolean(keyError)}
             />
+            {keyError && (
+              <p
+                id={ids.keyError}
+                role="alert"
+                className="os-text-danger os-text-sm os-mt-1 os-mb-0"
+              >
+                {keyError}
+              </p>
+            )}
             <p id={ids.keyHelp} className="os-text-sm os-text-muted os-mt-1 os-mb-2">
               {settings?.canSaveKeys
                 ? 'Save encrypts the key on the server, so it works on any device you sign in on. This tab only keeps it in this browser tab until you close it.'
@@ -318,13 +368,39 @@ const AiProviderSettings = () => {
                   variant="outline"
                   color="danger"
                   loading={busy === 'delete'}
-                  disabled={busy !== null}
-                  onClick={() => void removeKey()}
+                  disabled={busy !== null || confirmDelete}
+                  onClick={askDelete}
                 >
                   Delete key
                 </Button>
               )}
             </div>
+            {confirmDelete && (
+              <div className="os-mt-3 os-flex os-flex-wrap os-items-center os-gap-2">
+                <p className="os-m-0">
+                  Delete your {guide.name} key? This cannot be undone; you would paste it again to
+                  use it.
+                </p>
+                <Button
+                  ref={confirmRef}
+                  type="button"
+                  color="danger"
+                  onClick={() => void removeKey()}
+                >
+                  Yes, delete it
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setConfirmDelete(false);
+                    keyRef.current?.focus();
+                  }}
+                >
+                  Keep it
+                </Button>
+              </div>
+            )}
           </form>
 
           <div className="os-mt-4 os-flex os-flex-wrap os-items-end os-gap-3">
@@ -377,7 +453,7 @@ const AiProviderSettings = () => {
       <p role="status" aria-live="polite" className="os-mt-3 os-mb-0">
         {status}
       </p>
-      <p id={ids.keyError} role="alert" className="os-text-danger os-mt-2 os-mb-0">
+      <p role="alert" className="os-text-danger os-mt-2 os-mb-0">
         {error}
       </p>
     </div>
