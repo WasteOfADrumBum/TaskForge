@@ -9,6 +9,7 @@ import {
   type RunAuditEvent,
   type RunInput,
   type RunProviderStatus,
+  type RunExecutionMode,
 } from '../types/run';
 
 export const getRunApprovals = async (
@@ -97,11 +98,16 @@ const writeRunEndpoint = async (
   body: unknown,
   signal?: AbortSignal,
   key?: string,
+  extraHeaders: Record<string, string> = {},
 ): Promise<AgentRun> => {
   const response = await authenticatedFetch(API_URL + path, {
     method: 'POST',
     signal,
-    headers: { ...authHeaders(token), ...(key ? { 'Idempotency-Key': key } : {}) },
+    headers: {
+      ...authHeaders(token),
+      ...(key ? { 'Idempotency-Key': key } : {}),
+      ...extraHeaders,
+    },
     body: JSON.stringify(body),
   });
   if (!response.ok)
@@ -122,11 +128,13 @@ export const createRun = (token: string, input: RunInput, key: string, signal?: 
 export const executeRun = (
   token: string,
   id: string,
-  mode: 'demo' | 'local',
+  mode: RunExecutionMode,
   includeProject = false,
   signal?: AbortSignal,
   workflow: RunWorkflow = 'draft',
   researchSources?: SuppliedResearchSource[],
+  // A visitor's own key for a hosted run, sent only in this header (KAN-83).
+  providerKey?: string,
 ) =>
   writeRunEndpoint(
     token,
@@ -138,6 +146,8 @@ export const executeRun = (
       ...(workflow === 'research' && { researchSources: researchSources ?? [] }),
     },
     signal,
+    undefined,
+    mode === 'hosted' && providerKey ? { 'X-AI-Provider-Key': providerKey } : {},
   );
 export const cancelRun = (token: string, id: string, signal?: AbortSignal) =>
   writeRunEndpoint(token, '/api/runs/' + encodeURIComponent(id) + '/cancel', {}, signal);

@@ -26,7 +26,7 @@ export interface AgentRun {
   status: RunStatus;
   version: number;
   workflow?: RunWorkflow;
-  executionMode: 'demo' | 'local' | null;
+  executionMode: 'demo' | 'local' | 'hosted' | null;
   createdAt: string;
   updatedAt?: string;
   failureReason?: string | null;
@@ -51,7 +51,7 @@ export interface RunAuditEvent {
   to: RunStatus;
   version: number;
   workflow?: RunWorkflow | null;
-  mode: 'demo' | 'local' | null;
+  mode: 'demo' | 'local' | 'hosted' | null;
   reason: string | null;
   resultDigest?: string | null;
   contextDigest?: string | null;
@@ -63,10 +63,22 @@ export interface RunInput {
   agentId: string;
   input: string;
 }
+export type RunExecutionMode = 'demo' | 'local' | 'hosted';
+export interface HostedProviderStatus {
+  provider: 'gemini';
+  // True when the site has its own free-tier key. The key itself is never sent to the client.
+  siteKey: boolean;
+  ownKeySupported: true;
+  model: string | null;
+  reason: 'configured' | 'no_site_key' | 'invalid_configuration';
+  capabilities: { chat: boolean; structuredOutput: boolean; embeddings: boolean };
+}
 export interface RunProviderStatus {
   defaultMode: 'disabled' | 'local';
   available: false;
   capabilities: { chat: boolean; structuredOutput: boolean; embeddings: boolean };
+  // Absent from servers older than KAN-83.
+  hosted?: HostedProviderStatus;
 }
 export const runStatusLabel: Record<RunStatus, string> = {
   queued: 'Queued',

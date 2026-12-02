@@ -1,6 +1,7 @@
 import { Box, Button, Heading, HStack, Text, VStack } from '@chakra-ui/react';
 import { useTheme } from 'next-themes';
 import { LuLaptop, LuMoon, LuSun } from 'react-icons/lu';
+import AiProviderSettings from '../../components/settings/AiProviderSettings';
 
 const SettingsPage = () => {
   const { theme, setTheme } = useTheme();
@@ -47,6 +48,7 @@ const SettingsPage = () => {
             </Button>
           </HStack>
         </Box>
+        <AiProviderSettings />
         <Box bg="bg.panel" borderWidth="1px" borderRadius="lg" p={6}>
           <Heading as="h2" size="lg">
             Account

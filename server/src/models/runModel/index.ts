@@ -111,7 +111,7 @@ export interface RunLifecycleEvent {
   from: RunStatus | null;
   to: RunStatus;
   version: number;
-  mode: 'demo' | 'local' | null;
+  mode: 'demo' | 'local' | 'hosted' | null;
   workflow?: RunWorkflow | null;
   resultDigest?: string | null;
   contextDigest?: string | null;
@@ -136,7 +136,7 @@ const lifecycleSchema = new Schema<RunLifecycleEvent>(
     parentRun: { type: Schema.Types.ObjectId, default: null },
     sourceResultDigest: { type: String, match: /^[a-f0-9]{64}$/, default: null },
     contextDigest: { type: String, match: /^[a-f0-9]{64}$/, default: null },
-    mode: { type: String, enum: ['demo', 'local', null], default: null },
+    mode: { type: String, enum: ['demo', 'local', 'hosted', null], default: null },
     workflow: { type: String, enum: [...RUN_WORKFLOWS, null], default: null },
     reason: {
       type: String,
@@ -166,7 +166,7 @@ export interface RunRecord {
   leaseExpiresAt: Date | null;
   failureReason:
     'expired' | 'interrupted' | 'cancelled' | 'provider-error' | 'permission-denied' | null;
-  executionMode: 'demo' | 'local' | null;
+  executionMode: 'demo' | 'local' | 'hosted' | null;
   auditEvents: RunLifecycleEvent[];
   review: RunReview | null;
   createdAt: Date;
@@ -192,7 +192,7 @@ const runSchema = new Schema<RunRecord>(
       validate: (value: unknown) => isBoundedJson(value, RUN_RESULT_MAX_BYTES),
     },
     contextDigest: { type: String, match: /^[a-f0-9]{64}$/, default: null },
-    executionMode: { type: String, enum: ['demo', 'local', null], default: null },
+    executionMode: { type: String, enum: ['demo', 'local', 'hosted', null], default: null },
     auditEvents: {
       type: [lifecycleSchema],
       default: () => [],
