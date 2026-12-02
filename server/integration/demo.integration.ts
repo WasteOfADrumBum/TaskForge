@@ -3,6 +3,10 @@ import request from 'supertest';
 import app from '../src/app';
 import { AuditEvent } from '../src/models/auditEventModel';
 import { Goal } from '../src/models/goalModel';
+import { SavedJob } from '../src/models/jobModel';
+import { LearningItem } from '../src/models/learningModel';
+import { Resume } from '../src/models/resumeModel';
+import { Skill } from '../src/models/skillModel';
 import { Project } from '../src/models/projectModel';
 import { Run } from '../src/models/runModel';
 import { Task } from '../src/models/taskModel';
@@ -58,6 +62,10 @@ it('creates a seeded demo, then sweeps it and everything it owns, sparing real a
   expect(demo?.password).toBeUndefined();
   const demoId = demo!._id;
 
+  // The sample job search is seeded for the demo too.
+  for (const model of [SavedJob, Skill, LearningItem, Resume])
+    expect(await model.collection.countDocuments({ owner: demoId })).toBeGreaterThan(0);
+
   // Append-only records the demo produced (written through the driver, as the run lifecycle does
   // its own audited writes); the sweep must remove them too.
   await Run.collection.insertOne({ owner: demoId, status: 'queued' });
@@ -66,7 +74,7 @@ it('creates a seeded demo, then sweeps it and everything it owns, sparing real a
   const later = new Date(Date.now() + DEMO_TTL_MS + DEMO_SWEEP_GRACE_MS + 60_000);
   await expect(sweepExpiredDemos(later)).resolves.toBe(1);
   expect(await User.exists({ _id: demoId })).toBeNull();
-  for (const model of [Task, Project, Goal, Run, AuditEvent])
+  for (const model of [Task, Project, Goal, Run, AuditEvent, SavedJob, Skill, LearningItem, Resume])
     expect(await model.collection.countDocuments({ owner: demoId })).toBe(0);
 
   // The real account and its data are untouched, and the demo token no longer works.
