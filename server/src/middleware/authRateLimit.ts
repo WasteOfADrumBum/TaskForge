@@ -11,6 +11,7 @@ type TimingOptions = {
   forgotAccountWindowMs?: number;
   forgotCapacityWindowMs?: number;
   resetCapacityWindowMs?: number;
+  oauthCapacityWindowMs?: number;
 };
 
 // Render's exact forwarded-header trust boundary is not established. Account keys
@@ -88,6 +89,10 @@ export const createAuthRateLimiters = (timings: TimingOptions = {}) => {
     // Tokens carry 256 bits, so guessing is infeasible; this only bounds request volume.
     resetPassword: [
       make('reset-capacity', timings.resetCapacityWindowMs ?? 15 * MINUTE, 30, () => 'capacity'),
+    ],
+    // Google and GitHub sign-in: state, PKCE and 256-bit tickets stop guessing; this bounds volume.
+    oauth: [
+      make('oauth-capacity', timings.oauthCapacityWindowMs ?? 15 * MINUTE, 300, () => 'capacity'),
     ],
     shutdown: () => stores.forEach((store) => store.shutdown()),
   };

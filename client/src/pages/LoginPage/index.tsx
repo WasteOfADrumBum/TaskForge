@@ -7,7 +7,9 @@ import { useNavigate } from 'react-router-dom';
 import { login } from '../../api/auth';
 import AuthPageFrame from '../../components/auth/AuthPageFrame';
 import styles from '../../components/auth/AuthPage.module.css';
+import OAuthButtons from '../../components/auth/OAuthButtons';
 import TextLink from '../../components/auth/TextLink';
+import { describeOAuthError, takeHashParam } from '../../api/oauth';
 import { toaster } from '../../components/ui/toaster';
 import { useAppDispatch, useAppSelector } from '../../redux/hooks/typedHooks';
 import {
@@ -28,6 +30,8 @@ const LoginPage = () => {
   const sessionExpired = useAppSelector((state) => state.auth.error === SESSION_EXPIRED_MESSAGE);
 
   const [requestMessage, setRequestMessage] = useState<string | null>(null);
+  // A Google or GitHub sign-in that failed comes back as #oauth_error=<code>.
+  const [oauthError] = useState(() => describeOAuthError(takeHashParam('oauth_error')));
   const requestState = useDelayedRequest();
   const { begin, cancel } = requestState;
   const ownerVersion = useRef<number | null>(null);
@@ -106,6 +110,12 @@ const LoginPage = () => {
               Sign in to continue to your TaskForge workspace.
             </p>
           </div>
+          {oauthError && (
+            <p role="alert" className="os-text-danger os-m-0">
+              {oauthError}
+            </p>
+          )}
+          <OAuthButtons />
           {sessionExpired && (
             <p role="alert" className="os-text-danger os-m-0">
               {SESSION_EXPIRED_MESSAGE}

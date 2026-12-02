@@ -80,6 +80,17 @@ Requests are bounded to 90 seconds across connection and body parsing. Safe read
 
 Read-only smoke evidence on 2026-10-06 at 11:50 UTC: the initial `/ready` response took 31.535 seconds and returned 200 ready; the next took 0.189 seconds and also returned 200 ready. This demonstrates observed slow-start recovery without account/database writes; it is not an always-available free-tier guarantee.
 
+## Turn on Google and GitHub sign-in
+
+Both are off until the owner registers TaskForge with each provider and sets the Render API service's environment. Each provider works on its own.
+
+1. Google: in Google Cloud Console → APIs & Services → Credentials, create an OAuth client ID of type Web application. Add the authorized redirect URI `https://taskforge-api-rp2m.onrender.com/api/auth/oauth/google/callback`. The consent screen needs only the `openid`, `email` and `profile` scopes (no Google review). Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+2. GitHub: in GitHub → Settings → Developer settings → OAuth Apps, register a new app with homepage `https://task.onesmall.company` and callback URL `https://taskforge-api-rp2m.onrender.com/api/auth/oauth/github/callback`. Generate a client secret. Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
+3. On Render, also set `OAUTH_CALLBACK_BASE=https://taskforge-api-rp2m.onrender.com` and `APP_URL=https://task.onesmall.company`, then save (Render redeploys).
+4. Check: the sign-in page shows "Continue with Google" or "Continue with GitHub" once its provider is on.
+
+Rotating a secret: create a new one with the provider, update it on Render, then delete the old one. Sessions are TaskForge's own JWTs, so rotation signs nobody out.
+
 ## Recover an account (password reset)
 
 Reset email is off until `RESEND_API_KEY`, `EMAIL_FROM` and `APP_URL` are set on the Render API service. Without email, the owner can print a one-time reset link from their own machine with the production `MONGO_URI` in `server/.env`:

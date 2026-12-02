@@ -1,0 +1,70 @@
+import { useEffect, useRef, useState } from 'react';
+import { Spinner, Stack } from '@onesmall/ui';
+import { useNavigate } from 'react-router-dom';
+import { exchangeOAuthCode, takeHashParam } from '../../api/oauth';
+import AuthPageFrame from '../../components/auth/AuthPageFrame';
+import styles from '../../components/auth/AuthPage.module.css';
+import TextLink from '../../components/auth/TextLink';
+import { useDocumentTitle } from '../../hooks/useDocumentTitle';
+import { useAppDispatch } from '../../redux/hooks/typedHooks';
+import { clearAuth, setToken } from '../../redux/slices/authSlice';
+
+const CODE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
+// Google or GitHub sent the browser back here with a one-time code in the fragment (#code=…),
+// which never reaches Vercel. Trade it for a TaskForge session, then go to the workspace.
+const OAuthCallbackPage = () => {
+  // Read the code once and clear it from the address bar (React reuses this on a strict re-render).
+  const [code] = useState(() => {
+    const value = takeHashParam('code');
+    return value && CODE_PATTERN.test(value) ? value : null;
+  });
+  const [error, setError] = useState<string | null>(() =>
+    code ? null : 'This sign-in link is missing or broken. Start again from the sign-in page.',
+  );
+  const started = useRef(false);
+  const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  useDocumentTitle(error ? 'Sign-in problem · TaskForge' : 'Signing you in · TaskForge');
+
+  useEffect(() => {
+    if (started.current || !code) return;
+    started.current = true;
+    exchangeOAuthCode(code)
+      .then((token) => {
+        dispatch(clearAuth());
+        localStorage.setItem('token', token);
+        dispatch(setToken(token));
+        navigate('/home', { replace: true });
+      })
+      .catch((caught: unknown) => {
+        setError(caught instanceof Error ? caught.message : 'Sign-in did not finish. Try again.');
+      });
+  }, [code, dispatch, navigate]);
+
+  return (
+    <AuthPageFrame>
+      <div className={styles.card}>
+        <Stack gap={4}>
+          <h1 className="tf-h1 os-m-0">{error ? 'Sign-in did not finish' : 'Signing you in'}</h1>
+          {error ? (
+            <>
+              <p role="alert" className="os-m-0">
+                {error}
+              </p>
+              <p className="os-m-0">
+                <TextLink to="/login">Back to sign in</TextLink>
+              </p>
+            </>
+          ) : (
+            <p role="status" className="os-flex os-items-center os-gap-2 os-m-0">
+              <Spinner size="sm" aria-hidden="true" /> Finishing sign-in…
+            </p>
+          )}
+        </Stack>
+      </div>
+    </AuthPageFrame>
+  );
+};
+
+export default OAuthCallbackPage;

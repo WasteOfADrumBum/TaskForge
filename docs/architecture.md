@@ -64,51 +64,58 @@ flowchart LR
     AgentS -- "unassign tasks on delete" --> TaskM
 ```
 
-| Endpoint                         | Auth | Purpose                                                                           |
-| -------------------------------- | ---- | --------------------------------------------------------------------------------- |
-| `GET /`                          | No   | Plain-text "API is running" page                                                  |
-| `GET /health`                    | No   | Liveness check used by Render                                                     |
-| `POST /api/auth/register`        | No   | Create an account                                                                 |
-| `POST /api/auth/login`           | No   | Verify credentials, return a JWT                                                  |
-| `POST /api/auth/logout`          | No   | Stateless acknowledgement                                                         |
-| `POST /api/auth/forgot-password` | No   | Email a one-time reset link (same reply for every address; 503 when email is off) |
-| `POST /api/auth/reset-password`  | No   | Set a new password with a valid reset token                                       |
-| `GET /api/tasks`                 | JWT  | List the signed-in user's tasks                                                   |
-| `POST /api/tasks`                | JWT  | Create a task owned by the user                                                   |
-| `PATCH /api/tasks/:id`           | JWT  | Update one of the user's tasks                                                    |
-| `DELETE /api/tasks/:id`          | JWT  | Delete one of the user's tasks                                                    |
-| `GET /api/projects`              | JWT  | List the signed-in user's projects                                                |
-| `POST /api/projects`             | JWT  | Create a project owned by the user                                                |
-| `GET /api/projects/:id`          | JWT  | Get one of the user's projects                                                    |
-| `PATCH /api/projects/:id`        | JWT  | Update one of the user's projects                                                 |
-| `DELETE /api/projects/:id`       | JWT  | Delete a project; its tasks become unassigned                                     |
-| `GET /api/agents`                | JWT  | List the signed-in user's agents                                                  |
-| `POST /api/agents`               | JWT  | Create an agent definition owned by the user                                      |
-| `GET /api/agents/:id`            | JWT  | Get one of the user's agents                                                      |
-| `PATCH /api/agents/:id`          | JWT  | Update one of the user's agents                                                   |
-| `DELETE /api/agents/:id`         | JWT  | Delete an agent; its tasks become unassigned                                      |
-| `GET /api/reviews`               | JWT  | List the user's recent daily and weekly reviews                                   |
-| `PUT /api/reviews/:kind/:period` | JWT  | Save (create or replace) one review                                               |
-| `GET /api/goals`                 | JWT  | List the user's goals                                                             |
-| `POST /api/goals`                | JWT  | Create a goal owned by the user                                                   |
-| `PATCH /api/goals/:id`           | JWT  | Update one of the user's goals                                                    |
-| `DELETE /api/goals/:id`          | JWT  | Delete one of the user's goals                                                    |
-| `GET /api/skills`                | JWT  | List the user's skills inventory                                                  |
-| `POST /api/skills`               | JWT  | Add a skill (one per name)                                                        |
-| `PATCH /api/skills/:id`          | JWT  | Rename a skill or change its level                                                |
-| `DELETE /api/skills/:id`         | JWT  | Remove a skill                                                                    |
-| `GET /api/jobs`                  | JWT  | List the user's saved jobs                                                        |
-| `POST /api/jobs`                 | JWT  | Save a job by hand                                                                |
-| `PATCH /api/jobs/:id`            | JWT  | Update a saved job                                                                |
-| `DELETE /api/jobs/:id`           | JWT  | Delete a saved job                                                                |
-| `GET /api/learning`              | JWT  | List the user's learning roadmap                                                  |
-| `POST /api/learning`             | JWT  | Add a learning item owned by the user                                             |
-| `PATCH /api/learning/:id`        | JWT  | Update one of the user's learning items                                           |
-| `DELETE /api/learning/:id`       | JWT  | Delete one of the user's learning items                                           |
-| `GET /api/resume`                | JWT  | Get the user's resume, or null                                                    |
-| `PUT /api/resume`                | JWT  | Create or replace the user's resume                                               |
-| `GET /api/brands`                | JWT  | List the user's brand profiles                                                    |
-| `PUT /api/brands/:kind`          | JWT  | Create or replace a brand profile                                                 |
+| Endpoint                                 | Auth | Purpose                                                                           |
+| ---------------------------------------- | ---- | --------------------------------------------------------------------------------- |
+| `GET /`                                  | No   | Plain-text "API is running" page                                                  |
+| `GET /health`                            | No   | Liveness check used by Render                                                     |
+| `POST /api/auth/register`                | No   | Create an account                                                                 |
+| `POST /api/auth/login`                   | No   | Verify credentials, return a JWT                                                  |
+| `POST /api/auth/logout`                  | No   | Stateless acknowledgement                                                         |
+| `POST /api/auth/forgot-password`         | No   | Email a one-time reset link (same reply for every address; 503 when email is off) |
+| `POST /api/auth/reset-password`          | No   | Set a new password with a valid reset token                                       |
+| `GET /api/auth/providers`                | No   | Which of Google and GitHub sign-in are turned on                                  |
+| `GET /api/auth/oauth/:provider/start`    | No   | Start Google or GitHub sign-in (or, with a link ticket, connecting one)           |
+| `GET /api/auth/oauth/:provider/callback` | No   | Provider return; checks state and PKCE, signs in or links, redirects to the app   |
+| `POST /api/auth/oauth/exchange`          | No   | Trade the one-time code from the redirect for a JWT                               |
+| `POST /api/auth/oauth/:provider/link`    | Yes  | One-time ticket to connect a provider to the signed-in account                    |
+| `GET /api/auth/identities`               | Yes  | Sign-in methods: password set or not, connected providers                         |
+| `DELETE /api/auth/identities/:provider`  | Yes  | Disconnect a provider (never the last way to sign in)                             |
+| `GET /api/tasks`                         | JWT  | List the signed-in user's tasks                                                   |
+| `POST /api/tasks`                        | JWT  | Create a task owned by the user                                                   |
+| `PATCH /api/tasks/:id`                   | JWT  | Update one of the user's tasks                                                    |
+| `DELETE /api/tasks/:id`                  | JWT  | Delete one of the user's tasks                                                    |
+| `GET /api/projects`                      | JWT  | List the signed-in user's projects                                                |
+| `POST /api/projects`                     | JWT  | Create a project owned by the user                                                |
+| `GET /api/projects/:id`                  | JWT  | Get one of the user's projects                                                    |
+| `PATCH /api/projects/:id`                | JWT  | Update one of the user's projects                                                 |
+| `DELETE /api/projects/:id`               | JWT  | Delete a project; its tasks become unassigned                                     |
+| `GET /api/agents`                        | JWT  | List the signed-in user's agents                                                  |
+| `POST /api/agents`                       | JWT  | Create an agent definition owned by the user                                      |
+| `GET /api/agents/:id`                    | JWT  | Get one of the user's agents                                                      |
+| `PATCH /api/agents/:id`                  | JWT  | Update one of the user's agents                                                   |
+| `DELETE /api/agents/:id`                 | JWT  | Delete an agent; its tasks become unassigned                                      |
+| `GET /api/reviews`                       | JWT  | List the user's recent daily and weekly reviews                                   |
+| `PUT /api/reviews/:kind/:period`         | JWT  | Save (create or replace) one review                                               |
+| `GET /api/goals`                         | JWT  | List the user's goals                                                             |
+| `POST /api/goals`                        | JWT  | Create a goal owned by the user                                                   |
+| `PATCH /api/goals/:id`                   | JWT  | Update one of the user's goals                                                    |
+| `DELETE /api/goals/:id`                  | JWT  | Delete one of the user's goals                                                    |
+| `GET /api/skills`                        | JWT  | List the user's skills inventory                                                  |
+| `POST /api/skills`                       | JWT  | Add a skill (one per name)                                                        |
+| `PATCH /api/skills/:id`                  | JWT  | Rename a skill or change its level                                                |
+| `DELETE /api/skills/:id`                 | JWT  | Remove a skill                                                                    |
+| `GET /api/jobs`                          | JWT  | List the user's saved jobs                                                        |
+| `POST /api/jobs`                         | JWT  | Save a job by hand                                                                |
+| `PATCH /api/jobs/:id`                    | JWT  | Update a saved job                                                                |
+| `DELETE /api/jobs/:id`                   | JWT  | Delete a saved job                                                                |
+| `GET /api/learning`                      | JWT  | List the user's learning roadmap                                                  |
+| `POST /api/learning`                     | JWT  | Add a learning item owned by the user                                             |
+| `PATCH /api/learning/:id`                | JWT  | Update one of the user's learning items                                           |
+| `DELETE /api/learning/:id`               | JWT  | Delete one of the user's learning items                                           |
+| `GET /api/resume`                        | JWT  | Get the user's resume, or null                                                    |
+| `PUT /api/resume`                        | JWT  | Create or replace the user's resume                                               |
+| `GET /api/brands`                        | JWT  | List the user's brand profiles                                                    |
+| `PUT /api/brands/:kind`                  | JWT  | Create or replace a brand profile                                                 |
 
 **Projects and tasks:**
 
@@ -219,6 +226,7 @@ Notes:
 - Password reset revokes sessions (KAN-82): sign-in tokens carry the account's `tokenVersion` as `v`, completing a reset increments it, and `requireAuth` reads the stored version on every request and rejects a token whose `v` differs (tokens without `v` count as 0). A failed lookup answers 503, failing closed. An id with no account record counts as version 0, unchanged from before.
 - Logout is local and synchronous: clear the token plus auth/tasks/projects/agents, then replace navigation with login. The UI sends no server acknowledgement because there is no server session to revoke. The compatibility endpoint remains stateless; JWT lifetime is unchanged and there are no refresh tokens; logout revokes nothing server-side (only a password reset does, see above).
 - Login and registration use layered process capacity and normalized-account throttles before their controllers. Login allows 10 failed attempts/account in 15 minutes (successful responses refund that account quota), with 120 requests/minute process capacity. Registration allows 5 attempts/account/hour and 20 requests/15 minutes process capacity. Keys hash normalized email; malformed email shares an invalid bucket. Forwarded headers do not choose keys and proxy trust remains disabled. Blocked requests return 429, Retry-After and a clear message shown by the existing form error feedback.
+- Google and GitHub sign-in (KAN-84) runs on this server with no outside auth vendor: the authorization-code flow with PKCE (S256) and a random `state`, both kept in an HMAC-signed, HttpOnly, SameSite=Lax cookie scoped to `/api/auth/oauth` for 10 minutes. The callback swaps the code for the provider's verified email and account id, then redirects to `APP_URL/oauth/callback#code=…` with a one-time, 2-minute ticket (stored only as a SHA-256 hash) that the client trades for a normal JWT, so no token appears in a URL that reaches a server. Google must report `email_verified`; GitHub must have a primary verified email. An outside account is matched by provider and account id first. A new email creates a password-less account marked verified. An existing account with the same email is linked only if its email is already verified (it was made with Google or GitHub, or completed a password reset); a password account that never proved its email is refused, so whoever registered an address first cannot take over its real owner's Google sign-in. Signed-in users connect providers from Settings with a 5-minute one-time link ticket and can disconnect one unless it is their last way to sign in. Each provider is off until its client ID and secret, `OAUTH_CALLBACK_BASE` and `APP_URL` are set.
 - These in-memory limits reset at process restart and do not coordinate multiple instances. Shared capacity can temporarily affect other users under attack; targeted attempts can temporarily exhaust an account quota. No verified per-client IP guarantee or distributed abuse protection is claimed. See the [KAN-7 policy and delivery record](tasks/KAN-7-auth-abuse-protection.md).
 
 ## Deployment flow

@@ -2,6 +2,7 @@ import { Button, Stack } from '@onesmall/ui';
 import { useColorMode } from '../../components/ui/color-mode';
 import { LuLaptop, LuMoon, LuSun } from 'react-icons/lu';
 import AiProviderSettings from '../../components/settings/AiProviderSettings';
+import SignInMethods from '../../components/settings/SignInMethods';
 
 const SettingsPage = () => {
   const { preference: theme, setColorMode: setTheme } = useColorMode();
@@ -47,6 +48,7 @@ const SettingsPage = () => {
           </div>
         </div>
         <AiProviderSettings />
+        <SignInMethods />
         <div className="tf-panel os-p-6">
           <h2 className="tf-h2 os-m-0">Account</h2>
           <p className="os-text-muted os-mt-2 os-mb-0">

@@ -1,7 +1,9 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Provider } from 'react-redux';
 import { Provider as UiProvider } from '../../components/ui/provider';
+import { store } from '../../redux/store';
 import SettingsPage from './index';
 
 beforeEach(() => {
@@ -14,9 +16,11 @@ afterEach(() => {
 });
 const renderSettings = () =>
   render(
-    <UiProvider>
-      <SettingsPage />
-    </UiProvider>,
+    <Provider store={store}>
+      <UiProvider>
+        <SettingsPage />
+      </UiProvider>
+    </Provider>,
   );
 
 describe('Settings honest controls and theme accessibility', () => {

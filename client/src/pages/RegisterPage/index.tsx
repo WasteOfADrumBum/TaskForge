@@ -7,6 +7,7 @@ import { Button, Field, Input, Stack } from '@onesmall/ui';
 import { useNavigate } from 'react-router-dom';
 import { register } from '../../api/auth';
 import AuthPageFrame from '../../components/auth/AuthPageFrame';
+import OAuthButtons from '../../components/auth/OAuthButtons';
 import styles from '../../components/auth/AuthPage.module.css';
 import TextLink from '../../components/auth/TextLink';
 import { getRegistrationPasswordError, REGISTRATION_PASSWORD_HELP } from '../../utils/authInput';
@@ -104,6 +105,7 @@ const RegisterPage = () => {
               Start organizing tasks, priorities, due dates, and progress.
             </p>
           </div>
+          <OAuthButtons />
           <Field label="Email" required>
             <Input
               type="email"

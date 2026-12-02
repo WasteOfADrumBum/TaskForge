@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { toaster } from '../../components/ui/toaster';
 import { renderApp, stubTaskApi } from '../../test/renderApp';
 
+// These tests count this page's own requests; provider buttons have their own tests.
+vi.mock('../../components/auth/OAuthButtons', () => ({ default: () => null }));
+
 vi.mock('../../components/ui/toaster', () => ({ toaster: { create: vi.fn() } }));
 
 const token = 'd'.repeat(64);

@@ -68,6 +68,7 @@ describe('passwordResetService', () => {
     await expect(setUserPassword('u1', 'hash')).resolves.toBe(true);
     expect(User.findByIdAndUpdate).toHaveBeenCalledWith('u1', {
       password: 'hash',
+      emailVerified: true,
       $inc: { tokenVersion: 1 },
     });
     expect(PasswordReset.deleteMany).toHaveBeenCalledWith({ user: 'u1' });

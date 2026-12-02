@@ -52,6 +52,8 @@ export const setUserPassword = async (userId: string, passwordHash: string) => {
   // Bumping tokenVersion signs out every session issued before the reset (KAN-82).
   const updated = await User.findByIdAndUpdate(userId, {
     password: passwordHash,
+    // The reset link reached this inbox, so the address is now proven (lets Google/GitHub link).
+    emailVerified: true,
     $inc: { tokenVersion: 1 },
   });
   await PasswordReset.deleteMany({ user: userId });
