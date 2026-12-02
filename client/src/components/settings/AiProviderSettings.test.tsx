@@ -1,17 +1,16 @@
-import { ChakraProvider } from '@chakra-ui/react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it } from 'vitest';
-import { system } from '../../assets/theme/theme';
+import { Provider as UiProvider } from '../ui/provider';
 import { readProviderKey } from '../../utils/providerKey';
 import AiProviderSettings from './AiProviderSettings';
 
 const key = 'test-provider-key-0123456789abcdef';
 const show = () =>
   render(
-    <ChakraProvider value={system}>
+    <UiProvider>
       <AiProviderSettings />
-    </ChakraProvider>,
+    </UiProvider>,
   );
 afterEach(() => sessionStorage.clear());
 

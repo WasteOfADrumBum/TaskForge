@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { Box, Button, chakra, Field, Heading, HStack, Input, Link, Text } from '@chakra-ui/react';
+import { Button, Input } from '@onesmall/ui';
 import {
   HOSTED_DATA_NOTICE,
   clearProviderKey,
@@ -49,54 +49,46 @@ const AiProviderSettings = () => {
   };
 
   return (
-    <Box bg="bg.panel" borderWidth="1px" borderRadius="lg" p={6}>
-      <Heading as="h2" size="lg">
-        AI provider
-      </Heading>
-      <Text color="fg.muted" mt={1}>
+    <div className="tf-panel os-p-6">
+      <h2 className="tf-h2 os-m-0">AI provider</h2>
+      <p className="os-text-muted os-mt-1 os-mb-0">
         Run drafts can use simulation (canned output, no model), this site’s free hosted model when
         it has one, or a hosted model on your own Google Gemini key.
-      </Text>
-      <Text mt={4} fontWeight="medium">
+      </p>
+      <p className="os-mt-4 os-mb-0 os-font-medium">
         Your key: {saved ? 'saved for this tab' : 'not saved'}
-      </Text>
-      <chakra.form mt={4} onSubmit={save} noValidate>
-        <Field.Root invalid={!!error}>
-          <Field.Label htmlFor={inputId}>Your Google Gemini API key</Field.Label>
-          <Input
-            id={inputId}
-            ref={inputRef}
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-            aria-describedby={error ? `${helpId} ${errorId}` : helpId}
-            aria-invalid={error ? true : undefined}
-          />
-          <Field.HelperText id={helpId}>
-            Kept only in this browser tab (a duplicated tab gets a copy) and removed when you sign
-            out or close the tab. It is sent only with a hosted draft you run, and TaskForge never
-            stores it. Get a free key at{' '}
-            <Link
-              href="https://aistudio.google.com/apikey"
-              color="accent.teal"
-              textDecoration="underline"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Google AI Studio (opens in a new tab)
-            </Link>
-            .
-          </Field.HelperText>
-          {error && (
-            <Field.ErrorText id={errorId} role="alert">
-              {error}
-            </Field.ErrorText>
-          )}
-        </Field.Root>
-        <HStack gap={3} mt={4} flexWrap="wrap">
-          <Button type="submit" colorPalette="teal" disabled={!value.trim()}>
+      </p>
+      <form className="os-mt-4" onSubmit={save} noValidate>
+        <label htmlFor={inputId} className="os-font-medium os-inline-block os-mb-1">
+          Your Google Gemini API key
+        </label>
+        <Input
+          id={inputId}
+          ref={inputRef}
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          aria-describedby={error ? `${helpId} ${errorId}` : helpId}
+          aria-invalid={error ? true : undefined}
+        />
+        <p id={helpId} className="os-text-sm os-text-muted os-mt-1 os-mb-0">
+          Kept only in this browser tab (a duplicated tab gets a copy) and removed when you sign out
+          or close the tab. It is sent only with a hosted draft you run, and TaskForge never stores
+          it. Get a free key at{' '}
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
+            Google AI Studio (opens in a new tab)
+          </a>
+          .
+        </p>
+        {error && (
+          <p id={errorId} role="alert" className="os-text-danger os-mt-1 os-mb-0">
+            {error}
+          </p>
+        )}
+        <div className="os-flex os-flex-wrap os-items-center os-gap-3 os-mt-4">
+          <Button type="submit" color="primary" disabled={!value.trim()}>
             Save key for this tab
           </Button>
           {saved && (
@@ -104,15 +96,13 @@ const AiProviderSettings = () => {
               Remove key
             </Button>
           )}
-        </HStack>
-      </chakra.form>
-      <Text role="status" aria-live="polite" mt={3}>
+        </div>
+      </form>
+      <p role="status" aria-live="polite" className="os-mt-3 os-mb-0">
         {status}
-      </Text>
-      <Text color="fg.muted" mt={2}>
-        {HOSTED_DATA_NOTICE}
-      </Text>
-    </Box>
+      </p>
+      <p className="os-text-muted os-mt-2 os-mb-0">{HOSTED_DATA_NOTICE}</p>
+    </div>
   );
 };
 
