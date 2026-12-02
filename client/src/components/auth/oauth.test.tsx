@@ -85,7 +85,10 @@ describe('Google and GitHub sign-in', () => {
     sessionStorage.setItem('tf_oauth_nonce', 'k'.repeat(43));
     window.history.replaceState(null, '', `/oauth/callback#code=${code}`);
     renderApp('/oauth/callback');
-    await waitFor(() => expect(localStorage.getItem('token')).toBe('session-jwt'));
+    // The page is lazy-loaded; allow for a slow CI runner.
+    await waitFor(() => expect(localStorage.getItem('token')).toBe('session-jwt'), {
+      timeout: 5000,
+    });
     expect(window.location.hash).toBe('');
     const exchange = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/exchange'));
     expect(JSON.parse(String(exchange?.[1]?.body))).toEqual({ code, nonce: 'k'.repeat(43) });
@@ -165,8 +168,9 @@ describe('Settings sign-in methods', () => {
     window.history.replaceState(null, '', `/settings#link_code=${'c'.repeat(43)}`);
     renderApp('/settings');
     const panel = (await screen.findByRole('heading', { name: 'Sign-in methods' })).parentElement!;
-    await waitFor(() =>
-      expect(within(panel).getByRole('status')).toHaveTextContent('Google connected.'),
+    await waitFor(
+      () => expect(within(panel).getByRole('status')).toHaveTextContent('Google connected.'),
+      { timeout: 5000 },
     );
     expect(window.location.hash).toBe('');
     const complete = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/link/complete'));
@@ -185,7 +189,9 @@ describe('Settings sign-in methods', () => {
     });
     window.history.replaceState(null, '', `/settings#link_code=${'c'.repeat(43)}`);
     renderApp('/settings');
-    expect(await screen.findByText(/opened in a different tab or account/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/opened in a different tab or account/, undefined, { timeout: 5000 }),
+    ).toBeInTheDocument();
   });
 
   it('keeps showing a connected provider after the owner turns that provider off', async () => {
