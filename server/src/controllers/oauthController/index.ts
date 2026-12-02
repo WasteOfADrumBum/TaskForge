@@ -22,6 +22,7 @@ import {
   type OAuthConfig,
 } from '../../services/oauthService';
 import { User } from '../../models/userModel';
+import { isDemoAccount } from '../../services/demoService';
 import { signSessionToken } from '../../services/sessionService';
 
 // Google and GitHub sign-in (KAN-84). Every browser-facing failure redirects back to the app
@@ -138,6 +139,10 @@ export const startLink = async (req: Request, res: Response) => {
     return res.status(404).json({ message: 'Sign-in with this provider is off' });
   }
   try {
+    // A demo account is deleted after two hours, so it cannot keep a sign-in method (KAN-87).
+    if (await isDemoAccount(String(req.userId))) {
+      return res.status(403).json({ message: 'Create an account to connect Google or GitHub.' });
+    }
     const ticket = await issueTicket(String(req.userId), 'link');
     return res.json({
       url: `${config.callbackBase}/api/auth/oauth/${provider}/start?link=${ticket}`,

@@ -1,11 +1,35 @@
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { requireEnv } from '../../config/env';
-import { findSessionVersion, readTokenVersion } from '../../services/sessionService';
+import { MemoryStore, rateLimit } from 'express-rate-limit';
+import {
+  demoAccountActive,
+  findSessionVersion,
+  readTokenVersion,
+} from '../../services/sessionService';
+
+// A demo session (KAN-87) may change its sample workspace, within limits that keep one visitor
+// from filling the free database: small request bodies and a bounded number of writes.
+export const DEMO_WRITE_LIMIT = 150;
+export const DEMO_BODY_MAX_BYTES = 16 * 1024;
+const demoWrites = rateLimit({
+  identifier: 'demo-writes',
+  windowMs: 2 * 60 * 60 * 1000,
+  limit: DEMO_WRITE_LIMIT,
+  store: new MemoryStore(),
+  keyGenerator: (req) => String(req.userId),
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: {
+    message: 'This demo has reached its limit of changes. Create a free account to keep going.',
+  },
+});
+const isWrite = (method: string) => !['GET', 'HEAD', 'OPTIONS'].includes(method);
 
 interface AuthTokenPayload {
   id: string;
   v?: unknown;
+  demo?: unknown;
 }
 
 const INVALID_TOKEN = { message: 'Invalid or expired token' };
@@ -49,5 +73,18 @@ export const requireAuth = async (req: Request, res: Response, next: NextFunctio
   }
 
   req.userId = payload.id;
+  if (payload.demo === true) {
+    try {
+      if (!(await demoAccountActive(payload.id))) return res.status(401).json(INVALID_TOKEN);
+    } catch {
+      return res.status(503).json({ message: 'Sign-in check is unavailable. Try again shortly.' });
+    }
+    if (isWrite(req.method)) {
+      if (Number(req.headers['content-length'] ?? 0) > DEMO_BODY_MAX_BYTES) {
+        return res.status(413).json({ message: 'That is too large for the demo.' });
+      }
+      return demoWrites(req, res, next);
+    }
+  }
   return next();
 };

@@ -8,12 +8,14 @@ import { login } from '../../api/auth';
 import AuthPageFrame from '../../components/auth/AuthPageFrame';
 import styles from '../../components/auth/AuthPage.module.css';
 import OAuthButtons from '../../components/auth/OAuthButtons';
+import TryDemoButton from '../../components/auth/TryDemoButton';
 import TextLink from '../../components/auth/TextLink';
 import { describeOAuthError, readHashParam, takeHashParam } from '../../api/oauth';
 import { toaster } from '../../components/ui/toaster';
 import { useAppDispatch, useAppSelector } from '../../redux/hooks/typedHooks';
 import {
   clearAuth,
+  DEMO_ENDED_MESSAGE,
   SESSION_EXPIRED_MESSAGE,
   setError,
   setLoading,
@@ -27,7 +29,8 @@ const LoginPage = () => {
   const navigate = useNavigate();
   const loading = useAppSelector((state) => state.auth.loading);
   // Login and register failures are shown as toasts; only session expiry is shown inline.
-  const sessionExpired = useAppSelector((state) => state.auth.error === SESSION_EXPIRED_MESSAGE);
+  const authError = useAppSelector((state) => state.auth.error);
+  const sessionExpired = authError === SESSION_EXPIRED_MESSAGE || authError === DEMO_ENDED_MESSAGE;
 
   const [requestMessage, setRequestMessage] = useState<string | null>(null);
   // A Google or GitHub sign-in that failed comes back as #oauth_error=<code>.
@@ -124,7 +127,7 @@ const LoginPage = () => {
           <OAuthButtons />
           {sessionExpired && (
             <p role="alert" className="os-text-danger os-m-0">
-              {SESSION_EXPIRED_MESSAGE}
+              {authError}
             </p>
           )}
           <Field label="Email" required>
@@ -170,6 +173,7 @@ const LoginPage = () => {
           <p className="os-text-center os-text-muted os-m-0 os-max-w-none">
             New to TaskForge? <TextLink to="/register">Create an account</TextLink>
           </p>
+          <TryDemoButton variant="ghost" label="Just looking? Try the demo" />
         </Stack>
       </form>
     </AuthPageFrame>

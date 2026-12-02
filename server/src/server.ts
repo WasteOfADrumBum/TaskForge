@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import mongoose from 'mongoose';
 import app from './app';
+import { startDemoSweeper } from './services/demoService';
 
 console.log('\x1b[32m%s\x1b[0m', '🚀 Starting server...');
 
@@ -22,6 +23,8 @@ const startServer = async () => {
   try {
     await mongoose.connect(MONGO_URI);
     console.log('\x1b[32m%s\x1b[0m', '✅ Connected to MongoDB');
+    // Deletes expired "Try the demo" accounts and their sample data (KAN-87).
+    startDemoSweeper();
 
     app.listen(PORT, '0.0.0.0', () => {
       console.log('\x1b[34m%s\x1b[0m', '🚀 Server listening on port ' + PORT);

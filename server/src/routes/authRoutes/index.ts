@@ -16,6 +16,7 @@ import {
   start,
   startLink,
 } from '../../controllers/oauthController';
+import { startDemo } from '../../controllers/demoController';
 import { requireAuth } from '../../middleware/auth';
 import { createAuthRateLimiters } from '../../middleware/authRateLimit';
 
@@ -30,6 +31,9 @@ router.post('/reset-password', ...limits.resetPassword, resetPassword);
 
 // Google and GitHub sign-in on our own server (KAN-84); off until their client IDs are set.
 router.get('/providers', listProviders);
+
+// "Try the demo" (KAN-87): a private, short-lived sample workspace per visitor.
+router.post('/demo', ...limits.demo, startDemo);
 router.get('/oauth/:provider/start', ...limits.oauthStart, start);
 router.get('/oauth/:provider/callback', ...limits.oauth, callback);
 router.post('/oauth/exchange', ...limits.oauth, exchange);

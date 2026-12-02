@@ -1,6 +1,9 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
 export const SESSION_EXPIRED_MESSAGE = 'Your session has expired. Please log in again.';
+// A "Try the demo" session (KAN-87) has no password to sign back in with.
+export const DEMO_ENDED_MESSAGE =
+  'Your demo has ended and its sample workspace is being deleted. Start a new demo or create a free account.';
 
 interface AuthState {
   token: string | null;
@@ -37,11 +40,12 @@ const authSlice = createSlice({
       state.loading = false;
       state.error = null;
     },
-    sessionExpired(state) {
+    sessionExpired(state, action: PayloadAction<string | undefined>) {
       state.sessionVersion += 1;
       state.token = null;
       state.loading = false;
-      state.error = SESSION_EXPIRED_MESSAGE;
+      state.error =
+        action.payload === DEMO_ENDED_MESSAGE ? DEMO_ENDED_MESSAGE : SESSION_EXPIRED_MESSAGE;
     },
   },
 });

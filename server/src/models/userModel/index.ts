@@ -26,6 +26,8 @@ const userSchema = new Schema(
     identities: { type: [identitySchema], default: [] },
     // Bumped when a password reset completes; sign-in tokens with an older version stop working.
     tokenVersion: { type: Number, default: 0, min: 0 },
+    // Set only on a "Try the demo" account (KAN-87): when it and everything it owns is deleted.
+    demoExpiresAt: { type: Date },
   },
   { timestamps: true },
 );
@@ -34,5 +36,8 @@ userSchema.index(
   { 'identities.provider': 1, 'identities.subject': 1 },
   { unique: true, partialFilterExpression: { 'identities.subject': { $exists: true } } },
 );
+
+// The demo sweep looks up expired demo accounts; sparse keeps real accounts out of the index.
+userSchema.index({ demoExpiresAt: 1 }, { sparse: true });
 
 export const User = model('User', userSchema);

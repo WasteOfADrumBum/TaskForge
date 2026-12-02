@@ -9,6 +9,7 @@ import {
 } from '../../services/passwordResetService';
 import { getResetEmailConfig, sendPasswordResetEmail } from '../../services/mailService';
 import { signSessionToken } from '../../services/sessionService';
+import { isDemoEmail } from '../../services/demoService';
 
 type Credentials = { email: string; password: string };
 
@@ -64,6 +65,8 @@ export const register = async (req: Request, res: Response) => {
   const credentials = validateCredentials(req.body, 'register');
   if ('error' in credentials) return res.status(400).json({ message: credentials.error });
   const { email, password } = credentials;
+  // The demo's reserved address space is not open for real accounts.
+  if (isDemoEmail(email)) return res.status(400).json({ message: 'Invalid email address' });
 
   try {
     const userExists = await findUserByEmail(email);
@@ -95,8 +98,9 @@ export const login = async (req: Request, res: Response) => {
   try {
     const user = await findUserByEmail(email);
 
-    // An account made with Google or GitHub has no password until the owner sets one.
-    if (!user || !user.password) {
+    // An account made with Google or GitHub has no password until the owner sets one. A demo
+    // account never signs in with a password.
+    if (!user || !user.password || user.demoExpiresAt) {
       return res.status(401).json({ message: 'Invalid credentials' });
     }
 
@@ -131,7 +135,8 @@ const deliverResetEmail = async (email: string) => {
   const config = getResetEmailConfig();
   if (!config) return;
   const user = await findUserByEmail(email);
-  if (!user) return;
+  // A demo account is throwaway and must never gain a password.
+  if (!user || user.demoExpiresAt) return;
   const token = await createPasswordResetToken(String(user.id));
   await sendPasswordResetEmail(config, user.email, token);
 };

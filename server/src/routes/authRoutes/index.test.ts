@@ -7,6 +7,7 @@ jest.mock('../../middleware/authRateLimit', () => ({
     resetPassword: [],
     oauth: [],
     oauthStart: [],
+    demo: [],
   }),
 }));
 
