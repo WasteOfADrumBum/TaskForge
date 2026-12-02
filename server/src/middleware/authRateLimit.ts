@@ -14,6 +14,7 @@ type TimingOptions = {
   oauthCapacityWindowMs?: number;
   oauthStartCapacityWindowMs?: number;
   demoCapacityWindowMs?: number;
+  demoClientWindowMs?: number;
 };
 
 // Render's exact forwarded-header trust boundary is not established. Account keys
@@ -34,6 +35,17 @@ const accountKey = (req: Request): string => {
   return createHash('sha256').update(normalized).digest('hex');
 };
 
+// Best effort only, for the demo bucket: Render's proxy appends the address it saw as the last
+// X-Forwarded-For entry (earlier entries are whatever the client sent). Hashed, never stored.
+// If that hop is a shared edge address, clients behind it share one bucket.
+export const demoClientKey = (req: Request): string => {
+  const forwarded = req.headers['x-forwarded-for'];
+  const chain = (Array.isArray(forwarded) ? forwarded.join(',') : (forwarded ?? '')).split(',');
+  const last = chain[chain.length - 1]?.trim();
+  const address = last || req.socket.remoteAddress || 'unknown';
+  return createHash('sha256').update(address.slice(0, 64)).digest('hex');
+};
+
 // Each factory owns independent stores: no cross-endpoint counters or test bypass.
 // MemoryStore resets at restart and is not shared across service instances.
 export const createAuthRateLimiters = (timings: TimingOptions = {}) => {
@@ -44,6 +56,7 @@ export const createAuthRateLimiters = (timings: TimingOptions = {}) => {
     limit: number,
     keyGenerator: (req: Request) => string,
     skipSuccessfulRequests = false,
+    skipFailedRequests = false,
   ): RequestHandler => {
     const store = new MemoryStore();
     stores.push(store);
@@ -54,6 +67,7 @@ export const createAuthRateLimiters = (timings: TimingOptions = {}) => {
       store,
       keyGenerator,
       skipSuccessfulRequests,
+      skipFailedRequests,
       standardHeaders: 'draft-8',
       legacyHeaders: false,
       handler: (req, res) => {
@@ -92,9 +106,18 @@ export const createAuthRateLimiters = (timings: TimingOptions = {}) => {
     resetPassword: [
       make('reset-capacity', timings.resetCapacityWindowMs ?? 15 * MINUTE, 30, () => 'capacity'),
     ],
-    // Each demo writes a small workspace; with the active-account cap this bounds database use.
+    // Demos: a per-client bucket stops one client from taking every slot; the overall bucket
+    // bounds total creation. Refused requests (busy, off) do not use up the overall bucket.
     demo: [
-      make('demo-capacity', timings.demoCapacityWindowMs ?? 15 * MINUTE, 60, () => 'capacity'),
+      make('demo-client', timings.demoClientWindowMs ?? 60 * MINUTE, 10, demoClientKey),
+      make(
+        'demo-capacity',
+        timings.demoCapacityWindowMs ?? 15 * MINUTE,
+        60,
+        () => 'capacity',
+        false,
+        true,
+      ),
     ],
     // Google and GitHub sign-in: state, PKCE and 256-bit tickets stop guessing; these bound volume.
     // Starting a flow costs no database work, so it has its own bucket and cannot use up the one

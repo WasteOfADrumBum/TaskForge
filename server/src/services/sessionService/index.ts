@@ -31,3 +31,10 @@ export const findSessionVersion = async (userId: string): Promise<number> => {
   const user = await User.findById(userId).select('tokenVersion').lean<{ tokenVersion?: number }>();
   return user?.tokenVersion ?? 0;
 };
+
+// A demo session (KAN-87) works only while its throwaway account exists, so nothing can be written
+// for an account the sweep has already removed.
+export const demoAccountActive = async (userId: string): Promise<boolean> => {
+  if (!isObjectIdString(userId)) return false;
+  return Boolean(await User.exists({ _id: userId, demoExpiresAt: { $type: 'date' } }));
+};

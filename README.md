@@ -105,7 +105,7 @@ Full details, including the auth, deployment, and CI flows, are in [docs/archite
 5. A response that arrives after the user has logged out or logged in again is discarded, so an old request can never sign out a new session.
 6. Protected pages also check the token's expiry before rendering. This is a UX check only; the server is always the authority.
 
-Visitors can also press "Try the demo" on the home or sign-in page. The server creates a private account with sample tasks, projects, agents and a goal, signs them in for two hours, and then deletes the account and everything in it. Demo sessions run simulation only (or a visitor's own key), cannot connect Google or GitHub, and at most 100 exist at once.
+Visitors can also press "Try the demo" on the home or sign-in page. The server creates a private, password-less account with sample tasks, projects, agents and a goal, and signs the visitor in for two hours. After that the session ends and a cleanup removes the account and everything in it, usually within half an hour. Nothing carries over to a real account. Demo sessions run simulation only (or a visitor's own key), cannot connect Google or GitHub, and are limited in how much they can write.
 
 People can also sign in with Google or GitHub once the owner turns them on (see the [release runbook](docs/release-runbook.md#turn-on-google-and-github-sign-in)). That flow runs on TaskForge's own server and ends with the same JWT; an account made that way has no password until its owner sets one through "Forgot password?". Settings › Sign-in methods connects or disconnects them.
 

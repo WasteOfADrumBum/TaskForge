@@ -5,4 +5,5 @@ process.env.JWT_SECRET = 'test-jwt-secret';
 jest.mock('./src/services/sessionService', () => ({
   ...jest.requireActual('./src/services/sessionService'),
   findSessionVersion: async () => 0,
+  demoAccountActive: async () => true,
 }));

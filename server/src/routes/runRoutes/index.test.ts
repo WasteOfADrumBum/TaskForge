@@ -209,4 +209,14 @@ it('keeps a demo account off the site hosted quota but allows its own key', asyn
   expect(refused.status).toBe(403);
   expect(refused.body.message).toMatch(/demo runs simulation only/i);
   expect(runExecutor.execute).not.toHaveBeenCalled();
+
+  // With the visitor's own key, the check is skipped and the run goes ahead.
+  jest.mocked(runExecutor.execute).mockResolvedValueOnce({ id } as never);
+  const own = await request(app)
+    .post(`/api/runs/${id}/execute`)
+    .set(auth)
+    .set('X-AI-Provider-Key', 'test-provider-key-0123456789abcdef')
+    .send({ mode: 'hosted' });
+  expect(own.status).toBe(200);
+  expect(isDemoAccount).toHaveBeenCalledTimes(1);
 });

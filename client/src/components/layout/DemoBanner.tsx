@@ -13,10 +13,11 @@ const DemoBanner = () => {
   return (
     <section aria-label="Demo workspace" className="tf-panel os-p-4 os-mb-6">
       <p className="os-m-0">
-        <span className="os-font-medium">You’re in a demo workspace with sample data.</span> It and
-        anything you add are deleted{time ? ` at about ${time}` : ' two hours after you started'}.
-        Runs use simulation, so no AI key is needed.{' '}
-        <TextLink to="/register">Create a free account</TextLink> to keep your work.
+        <span className="os-font-medium">You’re in a demo workspace with sample data.</span> It ends
+        {time ? ` at about ${time}` : ' two hours after you started'}, and then it and anything you
+        add are deleted. Nothing carries over to a new account. Runs use simulation, so no AI key is
+        needed. <TextLink to="/register">Create a free account</TextLink> for a workspace that
+        stays.
       </p>
     </section>
   );

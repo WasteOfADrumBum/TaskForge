@@ -1,7 +1,9 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { renderApp, stubTaskApi } from '../../test/renderApp';
+import { renderApp, signIn, stubTaskApi } from '../../test/renderApp';
+import { setToken } from '../../redux/slices/authSlice';
+import { expireSession } from '../../utils/session';
 import { store } from '../../redux/store';
 import { clearAuth } from '../../redux/slices/authSlice';
 import { isDemoToken, tokenExpiry } from '../../utils/session';
@@ -60,5 +62,39 @@ describe('Try the demo', () => {
     expect(tokenExpiry(demoToken(1_900_000_000))?.getTime()).toBe(1_900_000_000_000);
     expect(isDemoToken('not.a.token')).toBe(false);
     expect(isDemoToken('header.' + btoa(JSON.stringify({ id: 'u' })) + '.sig')).toBe(false);
+  });
+
+  it('never offers the demo to someone signed in to a real account', async () => {
+    stubTaskApi();
+    signIn();
+    renderApp('/login');
+    expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /demo/i })).not.toBeInTheDocument();
+  });
+
+  it('reopens a demo that is still running instead of starting another', async () => {
+    const { fetchMock } = stubTaskApi();
+    const token = demoToken();
+    store.dispatch(setToken(token));
+    localStorage.setItem('token', token);
+    renderApp('/login');
+    await userEvent.click(await screen.findByRole('button', { name: 'Back to your demo' }));
+    expect(
+      await screen.findByRole('region', { name: 'Demo workspace' }, { timeout: 5000 }),
+    ).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/api/auth/demo'))).toBe(
+      false,
+    );
+  });
+
+  it('says the demo ended, not that the session expired, when a demo times out', async () => {
+    stubTaskApi();
+    const token = demoToken();
+    store.dispatch(setToken(token));
+    localStorage.setItem('token', token);
+    expireSession(store.dispatch);
+    renderApp('/login');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Your demo has ended/);
+    expect(screen.getByRole('button', { name: 'Just looking? Try the demo' })).toBeEnabled();
   });
 });

@@ -1,12 +1,12 @@
-const owned = () => ({ deleteMany: jest.fn(), insertMany: jest.fn() });
+const owned = () => ({ collection: { deleteMany: jest.fn() } });
 jest.mock('../../models/userModel', () => ({
   User: {
     findOne: jest.fn(),
     find: jest.fn(),
     create: jest.fn(),
     countDocuments: jest.fn(),
-    deleteOne: jest.fn(),
     exists: jest.fn(),
+    collection: { deleteMany: jest.fn(async () => ({ deletedCount: 1 })) },
   },
 }));
 for (const [path, name] of [
@@ -31,6 +31,7 @@ for (const [path, name] of [
 jest.mock('./seed', () => ({ seedDemoWorkspace: jest.fn() }));
 
 import { Task } from '../../models/taskModel';
+import { isDemoEmail } from '.';
 import { OAuthTicket } from '../../models/oauthTicketModel';
 import { User } from '../../models/userModel';
 import { seedDemoWorkspace } from './seed';
@@ -47,7 +48,6 @@ import {
 } from '.';
 
 const now = new Date('2026-12-02T15:00:00Z');
-const select = (value: unknown) => ({ select: jest.fn().mockResolvedValue(value) }) as never;
 const lean = (value: unknown) =>
   ({
     select: jest.fn().mockReturnThis(),
@@ -58,7 +58,10 @@ const lean = (value: unknown) =>
 describe('demoService', () => {
   const saved = process.env.DEMO_ACCOUNTS;
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.resetAllMocks();
+    (
+      User as unknown as { collection: { deleteMany: jest.Mock } }
+    ).collection.deleteMany.mockResolvedValue({ deletedCount: 1 });
     delete process.env.DEMO_ACCOUNTS;
   });
   afterAll(() => {
@@ -73,7 +76,7 @@ describe('demoService', () => {
 
   it('creates a password-less account on a reserved address that expires in two hours, with sample data', async () => {
     jest.mocked(User.find).mockReturnValueOnce(lean([]));
-    jest.mocked(User.countDocuments).mockResolvedValueOnce(3);
+    jest.mocked(User.countDocuments).mockResolvedValueOnce(3).mockResolvedValueOnce(4);
     jest.mocked(User.create).mockResolvedValueOnce({ _id: 'demo1', tokenVersion: 0 } as never);
     const result = await createDemoAccount(now);
     const created = jest.mocked(User.create).mock.calls[0][0] as unknown as Record<string, unknown>;
@@ -98,47 +101,88 @@ describe('demoService', () => {
     expect(User.create).not.toHaveBeenCalled();
   });
 
+  const taskDeletes = () =>
+    (Task as unknown as { collection: { deleteMany: jest.Mock } }).collection;
+  const userDeletes = () =>
+    (User as unknown as { collection: { deleteMany: jest.Mock } }).collection.deleteMany;
+
   it('removes a half-made demo when seeding fails', async () => {
-    jest.mocked(User.find).mockReturnValueOnce(lean([]));
-    jest.mocked(User.countDocuments).mockResolvedValueOnce(0);
+    jest
+      .mocked(User.find)
+      .mockReturnValueOnce(lean([]))
+      .mockReturnValueOnce(lean([{ _id: 'demo2' }]));
+    jest.mocked(User.countDocuments).mockResolvedValueOnce(0).mockResolvedValueOnce(1);
     jest.mocked(User.create).mockResolvedValueOnce({ _id: 'demo2' } as never);
     jest.mocked(seedDemoWorkspace).mockRejectedValueOnce(new Error('db'));
-    jest.mocked(User.findOne).mockReturnValueOnce(select({ _id: 'demo2' }));
     await expect(createDemoAccount(now)).rejects.toThrow('db');
-    expect(Task.deleteMany).toHaveBeenCalledWith({ owner: 'demo2' });
-    expect(User.deleteOne).toHaveBeenCalledWith({
-      _id: 'demo2',
-      demoExpiresAt: { $exists: true },
+    expect(taskDeletes().deleteMany).toHaveBeenCalledWith({ owner: { $in: ['demo2'] } });
+    expect(userDeletes()).toHaveBeenCalledWith({
+      _id: { $in: ['demo2'] },
+      demoExpiresAt: { $type: 'date' },
     });
   });
 
-  it('deletes only demo accounts, with everything they own', async () => {
-    jest.mocked(User.findOne).mockReturnValueOnce(select(null));
-    await expect(deleteDemoAccount('real-user')).resolves.toBe(false);
-    expect(User.findOne).toHaveBeenCalledWith({
-      _id: 'real-user',
-      demoExpiresAt: { $exists: true },
-    });
-    expect(Task.deleteMany).not.toHaveBeenCalled();
-
-    jest.mocked(User.findOne).mockReturnValueOnce(select({ _id: 'demo3' }));
-    await expect(deleteDemoAccount('demo3')).resolves.toBe(true);
-    expect(Task.deleteMany).toHaveBeenCalledWith({ owner: 'demo3' });
-    expect(OAuthTicket.deleteMany).toHaveBeenCalledWith({ user: 'demo3' });
-  });
-
-  it('sweeps accounts that expired more than the grace period ago, in batches', async () => {
-    const query = lean([{ _id: 'old1' }, { _id: 'old2' }]);
-    jest.mocked(User.find).mockReturnValueOnce(query);
+  it('backs out a demo that pushed the count over the cap in a race', async () => {
     jest
-      .mocked(User.findOne)
-      .mockReturnValueOnce(select({ _id: 'old1' }))
-      .mockReturnValueOnce(select(null));
-    await expect(sweepExpiredDemos(now)).resolves.toBe(1);
+      .mocked(User.find)
+      .mockReturnValueOnce(lean([]))
+      .mockReturnValueOnce(lean([{ _id: 'late' }]));
+    jest
+      .mocked(User.countDocuments)
+      .mockResolvedValueOnce(MAX_ACTIVE_DEMOS - 1)
+      .mockResolvedValueOnce(MAX_ACTIVE_DEMOS + 1);
+    jest.mocked(User.create).mockResolvedValueOnce({ _id: 'late' } as never);
+    await expect(createDemoAccount(now)).rejects.toMatchObject({ reason: 'full' });
+    expect(seedDemoWorkspace).not.toHaveBeenCalled();
+    expect(userDeletes()).toHaveBeenCalled();
+  });
+
+  it('still creates a demo when the background sweep fails', async () => {
+    jest.mocked(User.find).mockImplementationOnce(() => {
+      throw new Error('sweep down');
+    });
+    jest.mocked(User.countDocuments).mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+    jest.mocked(User.create).mockResolvedValueOnce({ _id: 'ok', tokenVersion: 0 } as never);
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    await expect(createDemoAccount(now)).resolves.toMatchObject({ userId: 'ok' });
+    error.mockRestore();
+  });
+
+  it('purges only confirmed demo accounts, through the driver, with everything they own', async () => {
+    jest.mocked(User.find).mockReturnValueOnce(lean([]));
+    await expect(deleteDemoAccount('real-user')).resolves.toBe(false);
     expect(User.find).toHaveBeenCalledWith({
-      demoExpiresAt: { $lt: new Date(now.getTime() - DEMO_SWEEP_GRACE_MS) },
+      _id: { $in: ['real-user'] },
+      demoExpiresAt: { $type: 'date' },
+    });
+    expect(taskDeletes().deleteMany).not.toHaveBeenCalled();
+
+    jest.mocked(User.find).mockReturnValueOnce(lean([{ _id: 'demo3' }]));
+    await expect(deleteDemoAccount('demo3')).resolves.toBe(true);
+    expect(taskDeletes().deleteMany).toHaveBeenCalledWith({ owner: { $in: ['demo3'] } });
+    expect(
+      (OAuthTicket as unknown as { collection: { deleteMany: jest.Mock } }).collection.deleteMany,
+    ).toHaveBeenCalledWith({ user: { $in: ['demo3'] } });
+  });
+
+  it('sweeps accounts that expired more than the grace period ago, in one batch', async () => {
+    const query = lean([{ _id: 'old1' }, { _id: 'old2' }]);
+    jest
+      .mocked(User.find)
+      .mockReturnValueOnce(query)
+      .mockReturnValueOnce(lean([{ _id: 'old1' }, { _id: 'old2' }]));
+    userDeletes().mockResolvedValueOnce({ deletedCount: 2 });
+    await expect(sweepExpiredDemos(now)).resolves.toBe(2);
+    expect(User.find).toHaveBeenCalledWith({
+      demoExpiresAt: { $type: 'date', $lt: new Date(now.getTime() - DEMO_SWEEP_GRACE_MS) },
     });
     expect((query as unknown as { limit: jest.Mock }).limit).toHaveBeenCalledWith(25);
+    expect(taskDeletes().deleteMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('recognizes the reserved demo address space', () => {
+    expect(isDemoEmail('demo-ab@DEMO.taskforge.invalid')).toBe(true);
+    expect(isDemoEmail('pat@example.com')).toBe(false);
   });
 
   it('tells a demo account from a real one', async () => {

@@ -15,6 +15,7 @@ export const startDemo = async (_req: Request, res: Response) => {
     });
   } catch (error) {
     if (error instanceof DemoUnavailableError) {
+      if (error.reason === 'full') res.set('Retry-After', '300');
       return res.status(503).json({
         message:
           error.reason === 'off'

@@ -13,12 +13,19 @@ jest.mock('../../services/demoService', () => {
   const actual = jest.requireActual('../../services/demoService');
   return {
     DemoUnavailableError: actual.DemoUnavailableError,
+    isDemoEmail: actual.isDemoEmail,
     createDemoAccount: jest.fn(),
     isDemoAccount: jest.fn(),
   };
 });
 
+jest.mock('../../services/authService', () => ({
+  createUser: jest.fn(),
+  findUserByEmail: jest.fn(),
+}));
+
 import request from 'supertest';
+import { createUser, findUserByEmail } from '../../services/authService';
 import jwt, { type JwtPayload } from 'jsonwebtoken';
 import app from '../../app';
 import { DemoUnavailableError, createDemoAccount, isDemoAccount } from '../../services/demoService';
@@ -76,5 +83,23 @@ describe('POST /api/auth/demo', () => {
       ])
         delete process.env[key];
     }
+  });
+
+  it('never lets a demo account sign in with a password or the demo addresses register', async () => {
+    jest.mocked(findUserByEmail).mockResolvedValueOnce({
+      id: 'd',
+      email: 'demo-ab@demo.taskforge.invalid',
+      password: 'hash',
+      demoExpiresAt: new Date(),
+    } as never);
+    const login = await request(app)
+      .post('/api/auth/login')
+      .send({ email: 'demo-ab@demo.taskforge.invalid', password: 'whatever-password' });
+    expect(login.status).toBe(401);
+    const register = await request(app)
+      .post('/api/auth/register')
+      .send({ email: 'demo-new@demo.taskforge.invalid', password: 'a-long-enough-password' });
+    expect(register.status).toBe(400);
+    expect(createUser).not.toHaveBeenCalled();
   });
 });
