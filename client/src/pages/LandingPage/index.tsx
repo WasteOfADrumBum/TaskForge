@@ -1,3 +1,4 @@
+import TryDemoButton from '../../components/auth/TryDemoButton';
 import { Grid, Stack } from '@onesmall/ui';
 import { LuChartNoAxesCombined, LuLockKeyhole, LuListChecks } from 'react-icons/lu';
 import AppFooter from '../../components/layout/AppFooter';
@@ -58,6 +59,10 @@ const LandingPage = () => (
               Sign in
             </LinkButton>
           </Stack>
+          <p className="os-text-muted os-m-0 os-text-center">
+            Just looking? Open a private sample workspace. No account or AI key needed.
+          </p>
+          <TryDemoButton size="lg" variant="ghost" />
         </Stack>
         <Grid columns={{ base: 1, md: 3 }} gap={5} className={styles.section}>
           {features.map(({ icon: Icon, title, text, color }) => (

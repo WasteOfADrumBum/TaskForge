@@ -73,6 +73,7 @@ flowchart LR
 | `POST /api/auth/logout`                  | No   | Stateless acknowledgement                                                         |
 | `POST /api/auth/forgot-password`         | No   | Email a one-time reset link (same reply for every address; 503 when email is off) |
 | `POST /api/auth/reset-password`          | No   | Set a new password with a valid reset token                                       |
+| `POST /api/auth/demo`                    | No   | Create a private two-hour sample workspace and return its JWT                     |
 | `GET /api/auth/providers`                | No   | Which of Google and GitHub sign-in are turned on                                  |
 | `GET /api/auth/oauth/:provider/start`    | No   | Start Google or GitHub sign-in (or, with a link ticket, connecting one)           |
 | `GET /api/auth/oauth/:provider/callback` | No   | Provider return; checks state and PKCE, signs in or links, redirects to the app   |
@@ -234,6 +235,7 @@ Notes:
   - Password reset on a never-verified account removes any Google or GitHub connections, since whoever registered the address may have added them.
   - Connecting from Settings: an authenticated call returns a 5-minute, one-time link ticket that rides in the `/start` query string (a navigation cannot carry the JWT; it is useless once used). The callback links nothing; it returns `/settings#link_code=…`, and the signed-in app confirms it with its nonce, and only for its own account. Links are added atomically, at most one per provider. Disconnecting never removes the last way to sign in and does not end existing sessions.
   - The unique (provider, account id) index is created and acknowledged before any identity is written, whether or not Mongoose builds indexes. Starting a flow has its own rate-limit bucket, separate from finishing one. Each provider is off until its client ID and secret, `OAUTH_CALLBACK_BASE` and `APP_URL` are set.
+- "Try the demo" (KAN-87) creates a password-less account with `demoExpiresAt` two hours ahead and seeds it with the same sample data as `seed:demo`. Its JWT carries `demo: true` and expires with the account; the client shows a banner from that claim. A sweep (every 15 minutes, and before each new demo) deletes accounts past expiry plus 10 minutes, with every owner-scoped document, and refuses to touch any account without `demoExpiresAt`. Demo accounts cannot spend the site's hosted model quota or connect Google or GitHub.
 - These in-memory limits reset at process restart and do not coordinate multiple instances. Shared capacity can temporarily affect other users under attack; targeted attempts can temporarily exhaust an account quota. No verified per-client IP guarantee or distributed abuse protection is claimed. See the [KAN-7 policy and delivery record](tasks/KAN-7-auth-abuse-protection.md).
 
 ## Deployment flow

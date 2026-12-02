@@ -1,3 +1,4 @@
+import DemoBanner from './DemoBanner';
 import RequestFeedback from '../ui/RequestFeedback';
 import { Drawer, SkipLink } from '@onesmall/ui';
 import { Suspense, useState } from 'react';
@@ -67,6 +68,7 @@ const AppShell = () => {
           refreshing={loading}
         />
         <main id={MAIN_ID} tabIndex={-1} className={styles.main}>
+          <DemoBanner />
           {waiting && loading ? (
             <RequestFeedback
               message="TaskForge may be waking up. Your data is still loading."

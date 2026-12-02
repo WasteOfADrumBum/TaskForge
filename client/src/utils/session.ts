@@ -29,6 +29,24 @@ export const isTokenExpired = (token: string): boolean => {
   }
 };
 
+const readPayload = (token: string): Record<string, unknown> | null => {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const value: unknown = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+};
+
+// A "Try the demo" session (KAN-87). Display only; the server enforces what a demo can do.
+export const isDemoToken = (token: string) => readPayload(token)?.demo === true;
+export const tokenExpiry = (token: string) => {
+  const exp = readPayload(token)?.exp;
+  return typeof exp === 'number' && Number.isFinite(exp) ? new Date(exp * 1000) : null;
+};
+
 export const expireSession = (dispatch: AppDispatch) => {
   localStorage.removeItem('token');
   clearProviderKey();

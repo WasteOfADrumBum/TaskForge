@@ -1,6 +1,7 @@
 import { createOwnedHandoff, listOwnedHandoffs, HandoffError } from '../../services/handoffService';
 import { ContextUnavailableError } from '../../services/contextService';
 import type { Request, Response } from 'express';
+import { isDemoAccount } from '../../services/demoService';
 import { RUN_INPUT_MAX, RUN_KEY_PATTERN } from '../../models/runModel';
 import {
   createOwnedRun,
@@ -93,6 +94,18 @@ export const executeRunGuard = async (req: Request, res: Response) => {
       body && typeof body === 'object' && !Array.isArray(body)
         ? (body as Record<string, unknown>).mode
         : undefined;
+    // A demo account (KAN-87) never spends the site's free hosted quota: it gets simulation, or
+    // hosted on the visitor's own key.
+    if (
+      mode === 'hosted' &&
+      readProviderKeyHeader(req) === undefined &&
+      (await isDemoAccount(owner(req)))
+    ) {
+      return res.status(403).json({
+        message:
+          'The demo runs simulation only. Add your own key in Settings, or create an account to use the free hosted model.',
+      });
+    }
     const run = await runExecutor.execute(
       owner(req),
       req.params.id as string,

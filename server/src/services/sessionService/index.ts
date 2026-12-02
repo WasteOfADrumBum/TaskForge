@@ -7,8 +7,17 @@ export const SESSION_TTL = '7d';
 
 // Sign-in tokens carry the account's tokenVersion as `v`. Completing a password reset bumps the
 // stored version, so every token issued before the reset stops working (KAN-82).
-export const signSessionToken = (userId: string, tokenVersion = 0) =>
-  jwt.sign({ id: userId, v: tokenVersion }, requireEnv('JWT_SECRET'), { expiresIn: SESSION_TTL });
+// A demo session (KAN-87) carries `demo: true` and expires with its throwaway account.
+export const signSessionToken = (
+  userId: string,
+  tokenVersion = 0,
+  demo?: { expiresInSeconds: number },
+) =>
+  jwt.sign(
+    demo ? { id: userId, v: tokenVersion, demo: true } : { id: userId, v: tokenVersion },
+    requireEnv('JWT_SECRET'),
+    { expiresIn: demo ? demo.expiresInSeconds : SESSION_TTL },
+  );
 
 // A token minted before KAN-82 has no `v`; it counts as version 0, so existing sign-ins keep
 // working until the account's first reset.

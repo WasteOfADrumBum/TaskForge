@@ -6,6 +6,7 @@ jest.mock('../../middleware/authRateLimit', () => ({
     resetPassword: [],
     oauth: [],
     oauthStart: [],
+    demo: [],
   }),
 }));
 jest.mock('../../models/userModel', () => ({
@@ -21,6 +22,7 @@ jest.mock('../../models/userModel', () => ({
 jest.mock('../../models/oauthTicketModel', () => ({
   OAuthTicket: { create: jest.fn(), findOneAndDelete: jest.fn() },
 }));
+jest.mock('../../services/demoService', () => ({ isDemoAccount: jest.fn() }));
 jest.mock('../../services/authService', () => ({
   createUser: jest.fn(),
   findUserByEmail: jest.fn(),

@@ -13,6 +13,7 @@ type TimingOptions = {
   resetCapacityWindowMs?: number;
   oauthCapacityWindowMs?: number;
   oauthStartCapacityWindowMs?: number;
+  demoCapacityWindowMs?: number;
 };
 
 // Render's exact forwarded-header trust boundary is not established. Account keys
@@ -90,6 +91,10 @@ export const createAuthRateLimiters = (timings: TimingOptions = {}) => {
     // Tokens carry 256 bits, so guessing is infeasible; this only bounds request volume.
     resetPassword: [
       make('reset-capacity', timings.resetCapacityWindowMs ?? 15 * MINUTE, 30, () => 'capacity'),
+    ],
+    // Each demo writes a small workspace; with the active-account cap this bounds database use.
+    demo: [
+      make('demo-capacity', timings.demoCapacityWindowMs ?? 15 * MINUTE, 60, () => 'capacity'),
     ],
     // Google and GitHub sign-in: state, PKCE and 256-bit tickets stop guessing; these bound volume.
     // Starting a flow costs no database work, so it has its own bucket and cannot use up the one

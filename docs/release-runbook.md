@@ -72,7 +72,7 @@ Automated tests simulate disconnected, healthy, failed, timed-out and recovered 
 
 ## Demo access and request recovery
 
-The public app supports normal account sign-in. There is no automatic demo sign-in or production reseeding. If the owner supplies a shared demo account, treat it as a writable workspace with the same task/project/agent operations as any account; it is not a read-only sandbox. Keep it separate from personal data and never publish environment credentials in the repository.
+The public app supports normal account sign-in and "Try the demo" (KAN-87). Each demo is a private, password-less account on a reserved `.invalid` address with sample data, signed in for two hours. Expired demos and everything they own are deleted by a sweep that runs every 15 minutes and before each new demo. At most 100 demos exist at once, and `POST /api/auth/demo` allows 60 per 15 minutes overall. Demo sessions cannot use the site's free hosted model (simulation, or the visitor's own key) and cannot connect Google or GitHub. Set `DEMO_ACCOUNTS=off` on Render to turn it off. A shared demo account seeded with `seed:demo` is separate: treat it as a writable workspace, not a read-only sandbox, keep it apart from personal data and never publish its credentials.
 
 For repeatable walkthrough/QA data, use synthetic local fixtures or the existing seed command against an explicitly isolated development database. That command resets the demo password and replaces the demo user's tasks, projects and agents. Production reset/seed remains a separate owner-approved data operation; KAN-10 performs none.
 

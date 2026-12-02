@@ -1,3 +1,4 @@
+jest.mock('../../services/demoService', () => ({ isDemoAccount: jest.fn(async () => false) }));
 import express from 'express';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
@@ -194,4 +195,18 @@ it('maps the hosted free-tier limit to 429', async () => {
     .send({ mode: 'hosted' });
   expect(response.status).toBe(429);
   expect(response.body).toEqual({ message: 'Hosted limit reached' });
+});
+
+it('keeps a demo account off the site hosted quota but allows its own key', async () => {
+  const { isDemoAccount } = jest.requireMock('../../services/demoService') as {
+    isDemoAccount: jest.Mock;
+  };
+  isDemoAccount.mockResolvedValueOnce(true);
+  const refused = await request(app)
+    .post(`/api/runs/${id}/execute`)
+    .set(auth)
+    .send({ mode: 'hosted' });
+  expect(refused.status).toBe(403);
+  expect(refused.body.message).toMatch(/demo runs simulation only/i);
+  expect(runExecutor.execute).not.toHaveBeenCalled();
 });

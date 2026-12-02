@@ -8,6 +8,7 @@ import { login } from '../../api/auth';
 import AuthPageFrame from '../../components/auth/AuthPageFrame';
 import styles from '../../components/auth/AuthPage.module.css';
 import OAuthButtons from '../../components/auth/OAuthButtons';
+import TryDemoButton from '../../components/auth/TryDemoButton';
 import TextLink from '../../components/auth/TextLink';
 import { describeOAuthError, readHashParam, takeHashParam } from '../../api/oauth';
 import { toaster } from '../../components/ui/toaster';
@@ -170,6 +171,7 @@ const LoginPage = () => {
           <p className="os-text-center os-text-muted os-m-0 os-max-w-none">
             New to TaskForge? <TextLink to="/register">Create an account</TextLink>
           </p>
+          <TryDemoButton variant="ghost" label="Just looking? Try the demo" />
         </Stack>
       </form>
     </AuthPageFrame>
