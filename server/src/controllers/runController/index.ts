@@ -27,6 +27,7 @@ import {
   AuditUnavailableError,
 } from '../../services/auditService';
 import { isObjectIdString } from '../../utils/objectId';
+import { browserRelay, browserRelayKey, readBrowserSubmission } from '../../ai/browserRelay';
 const owner = (req: Request) => req.userId as string;
 const notFound = (res: Response) => res.status(404).json({ message: 'Run not found' });
 
@@ -208,6 +209,22 @@ export const executeRunGuard = async (req: Request, res: Response) => {
     req.removeListener('aborted', disconnected);
     res.removeListener('close', disconnected);
   }
+};
+// Local mode (KAN-86): the visitor's browser asks for the model call its run is waiting on, runs
+// it on Ollama on their own computer, and posts the answer back. Only the run's owner can see or
+// answer it, and only while that exact call is waiting.
+export const browserPromptHandler = (req: Request, res: Response) => {
+  if (!isObjectIdString(req.params.id)) return notFound(res);
+  const prompt = browserRelay.take(browserRelayKey(owner(req), req.params.id as string));
+  return prompt ? res.json({ prompt }) : res.status(204).end();
+};
+export const browserResultHandler = (req: Request, res: Response) => {
+  if (!isObjectIdString(req.params.id)) return notFound(res);
+  const submission = readBrowserSubmission(req.body);
+  if (!submission) return res.status(400).json({ message: 'The local model answer is not valid' });
+  return browserRelay.submit(browserRelayKey(owner(req), req.params.id as string), submission)
+    ? res.status(204).end()
+    : res.status(409).json({ message: 'That model call is no longer waiting for an answer' });
 };
 export const cancelRunHandler = async (req: Request, res: Response) => {
   try {

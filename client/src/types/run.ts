@@ -26,7 +26,7 @@ export interface AgentRun {
   status: RunStatus;
   version: number;
   workflow?: RunWorkflow;
-  executionMode: 'demo' | 'local' | 'hosted' | null;
+  executionMode: 'demo' | 'local' | 'hosted' | 'browser' | null;
   createdAt: string;
   updatedAt?: string;
   failureReason?: string | null;
@@ -51,7 +51,7 @@ export interface RunAuditEvent {
   to: RunStatus;
   version: number;
   workflow?: RunWorkflow | null;
-  mode: 'demo' | 'local' | 'hosted' | null;
+  mode: 'demo' | 'local' | 'hosted' | 'browser' | null;
   reason: string | null;
   resultDigest?: string | null;
   contextDigest?: string | null;
@@ -63,7 +63,7 @@ export interface RunInput {
   agentId: string;
   input: string;
 }
-export type RunExecutionMode = 'demo' | 'local' | 'hosted';
+export type RunExecutionMode = 'demo' | 'local' | 'hosted' | 'browser';
 export interface HostedProviderStatus {
   provider: 'gemini';
   // True when the site has its own free-tier key. The key itself is never sent to the client.

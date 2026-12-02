@@ -34,7 +34,7 @@ const show = () =>
     </Provider>,
   );
 const choose = async (label: RegExp) => {
-  const select = await screen.findByRole('combobox', { name: 'AI for hosted drafts' });
+  const select = await screen.findByRole('combobox', { name: 'AI for drafts' });
   await waitFor(() => expect(select).toBeEnabled());
   const option = within(select).getByRole('option', { name: label }) as HTMLOptionElement;
   await userEvent.selectOptions(select, option.value);
@@ -48,10 +48,10 @@ afterEach(() => {
 });
 
 describe('AI provider settings', () => {
-  it('offers simulation, the free model and the five US providers, and nothing else', async () => {
+  it('offers simulation, the free model, a local model and the five US providers, and nothing else', async () => {
     vi.mocked(api.getAiSettings).mockResolvedValue(settings());
     show();
-    const select = await screen.findByRole('combobox', { name: 'AI for hosted drafts' });
+    const select = await screen.findByRole('combobox', { name: 'AI for drafts' });
     await waitFor(() => expect(select).toBeEnabled());
     expect(
       within(select)
@@ -60,6 +60,7 @@ describe('AI provider settings', () => {
     ).toEqual([
       'Simulation only (no model, no key)',
       'This site’s free model (Gemini)',
+      'Local model on your computer (Ollama), free',
       'Claude (Anthropic) — your key',
       'ChatGPT (OpenAI) — your key',
       'Gemini (Google) — your key',
@@ -101,7 +102,7 @@ describe('AI provider settings', () => {
     expect(api.testAiConnection).toHaveBeenCalledWith('header.e30.sig', 'anthropic', undefined);
     expect(await screen.findByRole('status')).toHaveTextContent('2 models available');
     await userEvent.selectOptions(screen.getByLabelText('Model'), 'claude-sonnet-5-5');
-    await userEvent.click(screen.getByRole('button', { name: 'Use this for hosted drafts' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Use this for drafts' }));
     expect(api.setAiChoice).toHaveBeenCalledWith(
       'header.e30.sig',
       'anthropic',
@@ -128,7 +129,7 @@ describe('AI provider settings', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Test connection' }));
     expect(api.testAiConnection).toHaveBeenCalledWith('header.e30.sig', 'xai', key);
     expect(await screen.findByRole('alert')).toHaveTextContent('rejected this key');
-    expect(screen.getByRole('button', { name: 'Use this for hosted drafts' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Use this for drafts' })).toBeDisabled();
   });
 
   it('explains a malformed key and keeps nothing', async () => {
@@ -200,8 +201,52 @@ describe('AI provider settings', () => {
     );
     show();
     await userEvent.click(await screen.findByRole('button', { name: 'Test connection' }));
-    expect(screen.getByLabelText('AI for hosted drafts')).toBeDisabled();
+    expect(screen.getByLabelText('AI for drafts')).toBeDisabled();
     finish({ ok: true, models: ['gpt-a'] });
-    await waitFor(() => expect(screen.getByLabelText('AI for hosted drafts')).toBeEnabled());
+    await waitFor(() => expect(screen.getByLabelText('AI for drafts')).toBeEnabled());
+  });
+
+  it('sets up a local Ollama model: steps, connection test, clear errors and saving', async () => {
+    vi.mocked(api.getAiSettings).mockResolvedValue(settings());
+    vi.mocked(api.setAiChoice).mockResolvedValue({
+      selected: { provider: 'local', model: 'llama3.2:latest' },
+    });
+    const fetch = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ models: [{ name: 'llama3.2:latest' }] }), {
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+    vi.stubGlobal('fetch', fetch);
+    show();
+    await choose(/Local model on your computer/);
+    expect(screen.getAllByText(/OLLAMA_ORIGINS/, { selector: 'code' }).length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(window.location.origin, { selector: 'code' }).length,
+    ).toBeGreaterThan(0);
+    // A first test while Ollama is stopped says so.
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    expect(await screen.findByText(/Ollama is not answering on this computer/)).toBeInTheDocument();
+    // Another machine's address is refused before any request.
+    const address = screen.getByLabelText('Ollama address');
+    await userEvent.clear(address);
+    await userEvent.type(address, 'http://192.168.1.9:11434');
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    expect(address).toHaveAccessibleDescription(/Use this computer’s address/);
+    expect(address).toHaveFocus();
+    await userEvent.clear(address);
+    await userEvent.type(address, 'http://127.0.0.1:11434');
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Connected to Ollama');
+    expect(screen.getByLabelText('Model')).toHaveValue('llama3.2:latest');
+    await userEvent.click(screen.getByRole('button', { name: 'Use this for drafts' }));
+    expect(api.setAiChoice).toHaveBeenCalledWith('header.e30.sig', 'local', 'llama3.2:latest');
+    expect(
+      await screen.findByText('In use now: llama3.2:latest on this computer'),
+    ).toBeInTheDocument();
+    vi.unstubAllGlobals();
   });
 });
