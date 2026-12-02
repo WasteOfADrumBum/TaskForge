@@ -479,7 +479,7 @@ const hostedStatus = (siteKey: boolean) => ({
     provider: 'gemini' as const,
     siteKey,
     ownKeySupported: true as const,
-    model: 'gemini-2.5-flash-lite',
+    model: 'gemini-3.1-flash-lite',
     reason: siteKey ? ('configured' as const) : ('no_site_key' as const),
     capabilities: { chat: true, structuredOutput: true, embeddings: false },
   },
@@ -559,4 +559,17 @@ it('labels a recorded hosted draft as a hosted model draft', async () => {
   show();
   await ready();
   expect(screen.getByText(/Hosted model draft \(Google Gemini API\)/)).toBeInTheDocument();
+});
+it('still offers hosted on a saved key when the AI status cannot be loaded', async () => {
+  sessionStorage.setItem('taskforge.aiProviderKey', 'test-provider-key-0123456789abcdef');
+  vi.mocked(api.getRun).mockResolvedValue(
+    run({ status: 'queued', result: null, executionMode: null }),
+  );
+  vi.mocked(api.getRunProviderStatus).mockRejectedValue(new Error('Capability unavailable'));
+  show();
+  await screen.findByLabelText('Execution mode');
+  await waitFor(() =>
+    expect(screen.getByRole('option', { name: /Google Gemini, your key/ })).toBeInTheDocument(),
+  );
+  sessionStorage.clear();
 });

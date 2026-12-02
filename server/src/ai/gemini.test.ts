@@ -90,8 +90,10 @@ describe('Gemini adapter', () => {
       [answer('cut', { finishReason: 'MAX_TOKENS' }), 'INVALID_OUTPUT'],
       [answer('   '), 'INVALID_OUTPUT'],
       [reply({ candidates: [] }), 'INVALID_OUTPUT'],
-      [reply({ error: { message: 'quota' } }, { status: 429 }), 'UNAVAILABLE'],
-      [reply({ error: { message: 'bad key' } }, { status: 400 }), 'UNAVAILABLE'],
+      [reply({ error: { message: 'quota' } }, { status: 429 }), 'RATE_LIMITED'],
+      [reply({ error: { message: 'bad key' } }, { status: 400 }), 'KEY_REJECTED'],
+      [reply({ error: { message: 'denied' } }, { status: 403 }), 'KEY_REJECTED'],
+      [reply({ error: { message: 'down' } }, { status: 503 }), 'UNAVAILABLE'],
     ] as const) {
       await expect(
         adapter(response).chat([{ role: 'user', content: 'x' }], { signal }),
@@ -187,17 +189,28 @@ describe('Gemini configuration', () => {
     }
   });
 
+  it('turns nullable types and enums into anyOf with a null branch', () => {
+    expect(
+      toGeminiSchema({ type: ['string', 'null'], enum: ['a', 'b', null], minLength: 1 }),
+    ).toEqual({
+      anyOf: [{ type: 'string', enum: ['a', 'b'] }, { type: 'null' }],
+    });
+    expect(toGeminiSchema({ type: ['string', 'null'] })).toEqual({
+      anyOf: [{ type: 'string' }, { type: 'null' }],
+    });
+  });
+
   it('strips unsupported schema keywords recursively', () => {
     expect(
       toGeminiSchema({
         type: 'array',
         minItems: 1,
-        items: { type: ['string', 'null'], enum: ['a', null], maxLength: 3, format: 'x' },
+        items: { type: 'string', enum: ['a'], maxLength: 3, format: 'x' },
       }),
     ).toEqual({
       type: 'array',
       minItems: 1,
-      items: { type: ['string', 'null'], enum: ['a', null] },
+      items: { type: 'string', enum: ['a'] },
     });
   });
 });

@@ -4,6 +4,7 @@ import * as audit from '../auditService';
 import * as runs from './index';
 import { createRunExecutor } from './execution';
 import type { AIProvider } from '../../ai/provider';
+import { AIProviderError } from '../../ai/errors';
 const owner = '507f1f77bcf86cd799439011';
 const id = '507f1f77bcf86cd799439012';
 const agent = '507f1f77bcf86cd799439013';
@@ -584,6 +585,26 @@ describe('hosted free-tier mode (KAN-83)', () => {
     await expect(f.executor.execute(owner, id, 'hosted')).resolves.toMatchObject({
       status: 'awaiting-approval',
     });
+  });
+
+  it('gives hosted quota and key rejections a specific message after failing the run', async () => {
+    const limited = fixture(async () => {
+      throw new AIProviderError('RATE_LIMITED');
+    }, 'gemini');
+    await expect(limited.executor.execute(owner, id, 'hosted')).rejects.toMatchObject({
+      status: 429,
+      message: expect.stringMatching(/free-tier limit/),
+    });
+    expect(limited.fail).toHaveBeenCalled();
+    const rejected = fixture(async () => {
+      throw new AIProviderError('KEY_REJECTED');
+    }, 'gemini');
+    await expect(
+      rejected.executor.execute(owner, id, 'hosted', undefined, false, 'draft', undefined, {
+        providerKey: ownKey,
+      }),
+    ).rejects.toMatchObject({ status: 400, message: expect.stringMatching(/Check the key/) });
+    expect(rejected.fail).toHaveBeenCalled();
   });
 
   it('keeps grounded knowledge answers local-only', async () => {

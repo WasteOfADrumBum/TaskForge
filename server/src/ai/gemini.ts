@@ -4,7 +4,7 @@ import type { ChatMessage, ProviderAdapter } from './provider';
 
 // Hosted free-tier provider (KAN-83). Google's Gemini API offers a no-cost tier. The key is
 // sent only in the x-goog-api-key header, never in a URL, and is never logged or persisted.
-export const GEMINI_DEFAULT_MODEL = 'gemini-2.5-flash-lite';
+export const GEMINI_DEFAULT_MODEL = 'gemini-3.1-flash-lite';
 export const GEMINI_LABEL = 'Hosted model draft (Google Gemini API).';
 const GEMINI_ORIGIN = 'https://generativelanguage.googleapis.com';
 
@@ -54,6 +54,23 @@ const SCHEMA_KEYWORDS = new Set([
 export const toGeminiSchema = (schema: unknown): unknown => {
   if (Array.isArray(schema)) return schema.map(toGeminiSchema);
   if (!schema || typeof schema !== 'object') return schema;
+  const node = schema as Record<string, unknown>;
+  // Gemini documents enum for strings and numbers only, so a nullable type or enum becomes
+  // anyOf: the non-null branch plus { type: 'null' }.
+  const nullable =
+    (Array.isArray(node.type) && node.type.includes('null')) ||
+    (Array.isArray(node.enum) && node.enum.includes(null));
+  if (nullable) {
+    const types = Array.isArray(node.type) ? node.type.filter((t) => t !== 'null') : [node.type];
+    const rest: Record<string, unknown> = { ...node };
+    delete rest.type;
+    delete rest.enum;
+    const values = Array.isArray(node.enum) ? node.enum.filter((v) => v !== null) : undefined;
+    const branches = types
+      .filter((type) => type !== undefined)
+      .map((type) => toGeminiSchema({ ...rest, type, ...(values && { enum: values }) }));
+    return { anyOf: [...branches, { type: 'null' }] };
+  }
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(schema)) {
     if (!SCHEMA_KEYWORDS.has(key)) continue;
@@ -123,6 +140,16 @@ export const createGeminiAdapter = (
     } catch {
       // Never surface the underlying error: it can echo request details.
       throw new AIProviderError(signal.aborted ? 'CANCELLED' : 'UNAVAILABLE');
+    }
+    // Map the two failures a visitor can act on; everything else stays generic. Bodies are
+    // discarded unread so nothing from the request can be echoed.
+    if (response.status === 429) {
+      void response.body?.cancel().catch(() => {});
+      throw new AIProviderError('RATE_LIMITED');
+    }
+    if (response.status === 400 || response.status === 401 || response.status === 403) {
+      void response.body?.cancel().catch(() => {});
+      throw new AIProviderError('KEY_REJECTED');
     }
     const result = await readJson(response, signal);
     const candidate = Array.isArray(result.candidates) ? result.candidates[0] : undefined;

@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { Box, Button, chakra, Field, Heading, HStack, Input, Link, Text } from '@chakra-ui/react';
 import {
   HOSTED_DATA_NOTICE,
@@ -18,6 +18,7 @@ const AiProviderSettings = () => {
   const helpId = useId();
   const errorId = useId();
   const inputId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const save = (event: FormEvent) => {
     event.preventDefault();
@@ -25,6 +26,7 @@ const AiProviderSettings = () => {
     if (!isProviderKeyShape(key)) {
       setError('That does not look like an API key. Paste the whole key from Google AI Studio.');
       setStatus('');
+      inputRef.current?.focus();
       return;
     }
     if (!saveProviderKey(key)) {
@@ -63,6 +65,7 @@ const AiProviderSettings = () => {
           <Field.Label htmlFor={inputId}>Your Google Gemini API key</Field.Label>
           <Input
             id={inputId}
+            ref={inputRef}
             type="password"
             autoComplete="off"
             spellCheck={false}
@@ -72,11 +75,13 @@ const AiProviderSettings = () => {
             aria-invalid={error ? true : undefined}
           />
           <Field.HelperText id={helpId}>
-            Kept only in this browser tab and removed when you sign out or close the tab. It is sent
-            only with a hosted draft you run, and TaskForge never stores it. Get a free key at{' '}
+            Kept only in this browser tab (a duplicated tab gets a copy) and removed when you sign
+            out or close the tab. It is sent only with a hosted draft you run, and TaskForge never
+            stores it. Get a free key at{' '}
             <Link
               href="https://aistudio.google.com/apikey"
               color="accent.teal"
+              textDecoration="underline"
               target="_blank"
               rel="noreferrer"
             >
@@ -84,7 +89,11 @@ const AiProviderSettings = () => {
             </Link>
             .
           </Field.HelperText>
-          {error && <Field.ErrorText id={errorId}>{error}</Field.ErrorText>}
+          {error && (
+            <Field.ErrorText id={errorId} role="alert">
+              {error}
+            </Field.ErrorText>
+          )}
         </Field.Root>
         <HStack gap={3} mt={4} flexWrap="wrap">
           <Button type="submit" colorPalette="teal" disabled={!value.trim()}>

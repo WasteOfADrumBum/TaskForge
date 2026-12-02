@@ -148,7 +148,9 @@ function DetailContent({
   const knowledgeSupported = groundedAvailability(provider).available;
   const hostedSiteKey = provider?.hosted?.siteKey === true;
   // Hosted drafts use the visitor's own key when one is saved, otherwise the site's key.
-  const hostedSupported = workflow !== 'knowledge' && (!!ownKey || hostedSiteKey) && !providerError;
+  // A saved key works even when the status read failed; the site key needs a confirmed status.
+  const hostedSupported =
+    workflow !== 'knowledge' && (!!ownKey || (hostedSiteKey && !providerError));
   const grounded = parseGroundedRun(run);
   // Knowledge drafts are local-only on the server; simulation is never offered for them.
   const knowledgeBlocked = workflow === 'knowledge' && (mode !== 'local' || !knowledgeSupported);
@@ -515,15 +517,17 @@ function DetailContent({
                         ? ownKey
                           ? 'Available here: simulation and a hosted model using the key you saved in Settings for this tab.'
                           : 'Available here: simulation and a hosted model on this site’s free-tier key (limited runs per hour).'
-                        : provider || providerError
-                          ? 'Only simulation is available here: this site has no hosted model key and you have not saved your own.'
-                          : 'Checking which AI modes are available…'}
+                        : providerError
+                          ? 'Only simulation is available: this site’s AI status could not be loaded and you have not saved your own key.'
+                          : provider
+                            ? 'Only simulation is available here: this site has no hosted model key and you have not saved your own.'
+                            : 'Checking which AI modes are available…'}
                   </Field.HelperText>
                 </Field.Root>
                 {workflow !== 'knowledge' && !ownKey && (provider || providerError) && (
                   <Text color="fg.muted">
                     You can add your own Google Gemini key in{' '}
-                    <Link asChild color="accent.teal">
+                    <Link asChild color="accent.teal" textDecoration="underline">
                       <RouterLink to="/settings">Settings</RouterLink>
                     </Link>{' '}
                     to run hosted drafts on your own free quota.

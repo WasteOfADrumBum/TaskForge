@@ -194,7 +194,8 @@ export const createRunExecutor = (
           ? 'The provider key is not in a recognized format'
           : 'A provider key is used only in hosted mode',
       );
-    const slot = mode === 'hosted' && providerKey !== undefined ? 'hosted:' + owner : mode;
+    const slot =
+      mode === 'hosted' && providerKey !== undefined ? 'hosted:' + owner.toLowerCase() : mode;
     if (
       workflow === 'knowledge' &&
       (mode !== 'local' || !validKnowledgeQuestion(allowed.run.input))
@@ -527,6 +528,21 @@ export const createRunExecutor = (
       }
       if (denialAuditError) throw denialAuditError;
       if (error instanceof RunExecutionError || error instanceof AuditUnavailableError) throw error;
+      // Hosted failures a visitor can act on get a specific message; the run is already failed.
+      if (mode === 'hosted' && error instanceof AIProviderError) {
+        if (error.code === 'RATE_LIMITED')
+          throw new RunExecutionError(
+            429,
+            'The hosted model’s free-tier limit was reached. Try again later or use simulation.',
+          );
+        if (error.code === 'KEY_REJECTED')
+          throw new RunExecutionError(
+            400,
+            providerKey !== undefined
+              ? 'Google rejected the request. Check the key saved in Settings, or use simulation.'
+              : 'The hosted model rejected the request. Try simulation instead.',
+          );
+      }
       throw new RunExecutionError(503, 'Run draft execution failed; no automatic retry');
     } finally {
       clearTimeout(timer);

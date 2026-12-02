@@ -43,6 +43,8 @@ it('explains an invalid key in an error tied to the field and saves nothing', as
   expect(readProviderKey()).toBeNull();
   expect(input).toHaveAttribute('aria-invalid', 'true');
   expect(input).toHaveAccessibleDescription(/does not look like an API key/);
+  expect(screen.getByRole('alert')).toHaveTextContent(/does not look like an API key/);
+  expect(input).toHaveFocus();
 });
 
 it('removes a saved key', async () => {
