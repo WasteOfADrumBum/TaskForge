@@ -7,8 +7,11 @@ const STORAGE_KEY = 'taskforge.ollamaUrl';
 const LOOPBACK = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::[1-9]\d{0,4})?\/?$/;
 // Ollama's ":cloud" models run on ollama.com, not on this computer, so they are not offered.
 const CLOUD = /(?:^|[:/-])cloud(?:$|[:/-])/i;
-const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,119}(?::[A-Za-z0-9._-]{1,60})?$/;
-const RESULT_MAX_CHARACTERS = 64000;
+const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]*(?::[A-Za-z0-9._-]+)?$/;
+// What the server keeps of an answer, in UTF-8 bytes (it checks again).
+export const LOCAL_TEXT_MAX_BYTES = 48000;
+export const LOCAL_VALUE_MAX_BYTES = 24000;
+const utf8Bytes = (text: string) => new TextEncoder().encode(text).length;
 
 // US-made open models that run well on a laptop, smallest first.
 export const SUGGESTED_LOCAL_MODELS = [
@@ -21,6 +24,8 @@ export const SUGGESTED_LOCAL_MODELS = [
 export const normalizeOllamaUrl = (value: string): string | null => {
   const text = value.trim();
   if (!LOOPBACK.test(text)) return null;
+  const port = /:(\d+)\/?$/.exec(text.replace(/^http:\/\/\[::1\]/, 'http://h'))?.[1];
+  if (port !== undefined && Number(port) > 65535) return null;
   return text.replace(/\/$/, '');
 };
 export const readOllamaUrl = (): string => {
@@ -42,10 +47,16 @@ export const saveOllamaUrl = (value: string): boolean => {
   }
 };
 export const isLocalModelName = (value: unknown): value is string =>
-  typeof value === 'string' && MODEL_NAME.test(value) && !CLOUD.test(value);
+  typeof value === 'string' && value.length <= 100 && MODEL_NAME.test(value) && !CLOUD.test(value);
 
 export type LocalProblem =
-  'not-running' | 'origin-blocked' | 'no-models' | 'model-missing' | 'bad-reply' | 'too-slow';
+  | 'not-running'
+  | 'origin-blocked'
+  | 'no-models'
+  | 'model-missing'
+  | 'bad-reply'
+  | 'too-long'
+  | 'too-slow';
 export class LocalModelError extends Error {
   constructor(public readonly problem: LocalProblem) {
     super(problem);
@@ -63,6 +74,8 @@ export const localProblemMessage = (problem: LocalProblem, origin = window.locat
       'Ollama does not have the chosen model any more. Test the connection again and pick one it has.',
     'bad-reply':
       'Your local model’s answer was not in a form TaskForge can use. Try a larger model, or run it again.',
+    'too-long':
+      'Your local model’s answer was longer than TaskForge can keep. Ask for something shorter, or run it again.',
     'too-slow': 'Your local model took too long. Try a smaller model, or run it again.',
   })[problem];
 
@@ -70,7 +83,7 @@ export const localProblemMessage = (problem: LocalProblem, origin = window.locat
 // refusing this site, so check once without reading anything: an opaque answer means it is up.
 const diagnoseUnreachable = async (baseUrl: string, signal?: AbortSignal) => {
   try {
-    await fetch(baseUrl + '/api/version', { mode: 'no-cors', signal });
+    await fetch(baseUrl + '/api/version', { mode: 'no-cors', credentials: 'omit', signal });
     return new LocalModelError('origin-blocked');
   } catch {
     return new LocalModelError('not-running');
@@ -99,6 +112,13 @@ export const listLocalModels = async (baseUrl: string, signal?: AbortSignal) => 
   }
   const listed = (body as { models?: unknown }).models;
   const names = (Array.isArray(listed) ? listed : [])
+    // A model that Ollama runs remotely (even when renamed) is not on this computer.
+    .filter((model) => {
+      const entry = (model ?? {}) as Record<string, unknown>;
+      return !['remote_host', 'remote_model'].some(
+        (key) => entry[key] !== undefined && entry[key] !== '',
+      );
+    })
     .map((model) => (model as { name?: unknown } | null)?.name)
     .filter((name): name is string => isLocalModelName(name) && !/embed/i.test(name));
   if (!names.length) throw new LocalModelError('no-models');
@@ -123,6 +143,15 @@ export const runLocalModel = async (
 ): Promise<LocalAnswer> => {
   const url = normalizeOllamaUrl(baseUrl);
   if (!url || !isLocalModelName(model)) throw new LocalModelError('model-missing');
+  // Room for the whole prompt and an answer: Ollama drops the start of a prompt that does not
+  // fit, which would lose TaskForge's instructions.
+  const promptCharacters = prompt.messages.reduce(
+    (total, { content }) => total + content.length,
+    0,
+  );
+  const needed = Math.ceil(promptCharacters / 3) + 4096;
+  if (needed > 32768) throw new LocalModelError('too-long');
+  const numCtx = [8192, 16384, 32768].find((size) => size >= needed)!;
   const response = await request(url, '/api/chat', {
     method: 'POST',
     signal,
@@ -132,7 +161,7 @@ export const runLocalModel = async (
       messages: prompt.messages.map(({ role, content }) => ({ role, content })),
       stream: false,
       ...(prompt.kind === 'structured' && { format: prompt.schema ?? 'json' }),
-      options: { temperature: 0 },
+      options: { temperature: 0, num_ctx: numCtx },
     }),
   });
   if (response.status === 404) throw new LocalModelError('model-missing');
@@ -143,14 +172,20 @@ export const runLocalModel = async (
   } catch {
     throw new LocalModelError('bad-reply');
   }
-  if (typeof content !== 'string' || !content.trim() || content.length > RESULT_MAX_CHARACTERS)
-    throw new LocalModelError('bad-reply');
-  if (prompt.kind === 'chat') return { text: content };
+  if (typeof content !== 'string' || !content.trim()) throw new LocalModelError('bad-reply');
+  if (prompt.kind === 'chat') {
+    if (utf8Bytes(content) > LOCAL_TEXT_MAX_BYTES) throw new LocalModelError('too-long');
+    return { text: content };
+  }
+  let value: unknown;
   try {
-    const value = JSON.parse(content) as unknown;
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('shape');
-    return { value: value as Record<string, unknown> };
+    value = JSON.parse(content) as unknown;
   } catch {
     throw new LocalModelError('bad-reply');
   }
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new LocalModelError('bad-reply');
+  if (utf8Bytes(JSON.stringify(value)) > LOCAL_VALUE_MAX_BYTES)
+    throw new LocalModelError('too-long');
+  return { value: value as Record<string, unknown> };
 };

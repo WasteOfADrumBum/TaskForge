@@ -457,7 +457,9 @@ const AiProviderSettings = () => {
           onStatus={say}
           onError={(message) => {
             setStatus('');
-            setError(message);
+            // Clear first, so the same message is announced again on a second failure.
+            setError(null);
+            setTimeout(() => setError(message), 50);
           }}
         />
       )}

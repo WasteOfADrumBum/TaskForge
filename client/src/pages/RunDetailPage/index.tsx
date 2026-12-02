@@ -349,9 +349,11 @@ function DetailContent({
       {write.pending && (
         <div className="os-flex os-items-center os-gap-2">
           <p role="status" className="os-m-0">
-            {write.waiting
-              ? 'TaskForge is still waiting for the run operation...'
-              : 'Waiting for the run operation...'}
+            {mode === 'browser'
+              ? 'Your local model is writing the draft. Keep this page open...'
+              : write.waiting
+                ? 'TaskForge is still waiting for the run operation...'
+                : 'Waiting for the run operation...'}
           </p>
           <Button
             variant="outline"
@@ -414,8 +416,8 @@ function DetailContent({
               {run.executionMode === 'local' && <p className="os-m-0">Local inference draft.</p>}
               {run.executionMode === 'browser' && (
                 <p className="os-m-0">
-                  Local model draft from Ollama on your computer, generated in your browser. Review
-                  it before approving.
+                  Local model draft reported by your browser from Ollama on your computer. The
+                  server did not run or check the model; review it before approving.
                 </p>
               )}
               {run.executionMode === 'hosted' && (
@@ -543,7 +545,9 @@ function DetailContent({
                     workflow === 'knowledge'
                       ? 'Grounded answers run only on a developer-local model.'
                       : browserSupported
-                        ? `Available here: simulation and ${localModel} on your computer through Ollama, as chosen in Settings.`
+                        ? mode === 'browser'
+                          ? `Keep this page open until the draft is back. Your browser sends the prompt to ${localModel} in Ollama on this computer and returns the answer; nothing goes to an AI company.`
+                          : `Available here: simulation and ${localModel} on your computer through Ollama, as chosen in Settings.`
                         : aiChoice === 'local'
                           ? 'Only simulation is available until you finish setting up a local model in Settings.'
                           : hostedSupported
@@ -593,12 +597,6 @@ function DetailContent({
                   <p className="os-text-muted os-m-0">
                     You can choose Claude, ChatGPT, Gemini, Grok or Muse with your own key in{' '}
                     <RouterLink to="/settings">Settings</RouterLink> to run hosted drafts.
-                  </p>
-                )}
-                {mode === 'browser' && (
-                  <p className="os-text-muted os-m-0">
-                    Keep this page open until the draft is back. Your browser sends the prompt to
-                    Ollama on this computer and returns the answer; nothing goes to an AI company.
                   </p>
                 )}
                 {mode === 'hosted' && (

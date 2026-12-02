@@ -656,7 +656,7 @@ it('labels a recorded local draft as made on the visitor’s own computer', asyn
   show();
   expect(
     await screen.findByText(
-      /Local model draft from Ollama on your computer, generated in your browser/,
+      /Local model draft reported by your browser from Ollama on your computer/,
     ),
   ).toBeInTheDocument();
 });

@@ -4,6 +4,14 @@ import * as local from './localOllama';
 import { executeBrowserRun } from './localRun';
 
 vi.mock('../api/runs', () => ({
+  RunApiError: class RunApiError extends Error {
+    constructor(
+      public readonly status: number,
+      message: string,
+    ) {
+      super(message);
+    }
+  },
   executeRun: vi.fn(),
   getBrowserPrompt: vi.fn(),
   postBrowserResult: vi.fn(async () => undefined),
@@ -26,6 +34,59 @@ const prompt = {
 };
 
 describe('executeBrowserRun (KAN-86)', () => {
+  it('says an over-long answer was too long, not that the model failed', async () => {
+    let fail: (error: Error) => void = () => {};
+    vi.mocked(runs.executeRun).mockReturnValue(
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }) as never,
+    );
+    vi.mocked(runs.getBrowserPrompt).mockResolvedValue(prompt);
+    vi.spyOn(local, 'runLocalModel').mockResolvedValue({ text: 'Long draft' });
+    vi.mocked(runs.postBrowserResult)
+      .mockImplementationOnce(async () => {
+        throw new runs.RunApiError(413, 'Request body too large');
+      })
+      .mockImplementationOnce(async () => {
+        fail(new Error('Run draft execution failed'));
+      });
+    await expect(executeBrowserRun(base)).rejects.toThrow(/longer than TaskForge can keep/);
+  });
+
+  it('keeps the server’s own message when the run had already ended', async () => {
+    let fail: (error: Error) => void = () => {};
+    vi.mocked(runs.executeRun).mockReturnValue(
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }) as never,
+    );
+    vi.mocked(runs.getBrowserPrompt).mockResolvedValue(prompt);
+    vi.spyOn(local, 'runLocalModel').mockResolvedValue({ text: 'Late draft' });
+    vi.mocked(runs.postBrowserResult).mockImplementation(async () => {
+      fail(new Error('Your local model took too long.'));
+      throw new runs.RunApiError(409, 'No longer waiting');
+    });
+    await expect(executeBrowserRun(base)).rejects.toThrow('Your local model took too long.');
+  });
+
+  it('stops asking for prompts when the page aborts the run', async () => {
+    const controller = new AbortController();
+    vi.mocked(runs.executeRun).mockImplementation(
+      (_t, _i, _m, _p, signal) =>
+        new Promise((_resolve, reject) => {
+          signal!.addEventListener('abort', () => reject(new Error('aborted')));
+        }) as never,
+    );
+    vi.mocked(runs.getBrowserPrompt).mockResolvedValue(null);
+    const running = executeBrowserRun({ ...base, signal: controller.signal });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    controller.abort();
+    await expect(running).rejects.toThrow('aborted');
+    const calls = vi.mocked(runs.getBrowserPrompt).mock.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(vi.mocked(runs.getBrowserPrompt).mock.calls.length).toBe(calls);
+  });
+
   it('answers the waiting prompt with the local model while the run is open', async () => {
     let finish: (value: unknown) => void = () => {};
     vi.mocked(runs.executeRun).mockReturnValue(

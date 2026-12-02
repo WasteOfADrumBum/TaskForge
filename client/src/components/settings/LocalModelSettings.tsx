@@ -35,9 +35,11 @@ const LocalModelSettings = ({
   const [testing, setTesting] = useState(false);
   const urlRef = useRef<HTMLInputElement>(null);
   const mounted = useRef(true);
+  const pending = useRef<AbortController | null>(null);
   useEffect(
     () => () => {
       mounted.current = false;
+      pending.current?.abort();
     },
     [],
   );
@@ -55,8 +57,15 @@ const LocalModelSettings = ({
     setUrlError(null);
     setTesting(true);
     onBusy(true);
+    onStatus('Testing. Your browser may ask whether this site can reach this computer; allow it.');
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 10_000);
+    pending.current = controller;
+    // Long enough for a person to answer the browser's local-network permission prompt.
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 60_000);
     try {
       const found = await listLocalModels(normalized, controller.signal);
       if (!mounted.current) return;
@@ -70,7 +79,9 @@ const LocalModelSettings = ({
       onError(
         caught instanceof LocalModelError
           ? localProblemMessage(caught.problem, origin)
-          : localProblemMessage('not-running', origin),
+          : timedOut
+            ? 'No answer from Ollama within a minute. If your browser asked for permission, allow it, then test again.'
+            : localProblemMessage('not-running', origin),
       );
     } finally {
       clearTimeout(timer);
@@ -112,7 +123,8 @@ const LocalModelSettings = ({
           <ul className="os-mt-1 os-mb-1">
             <li>
               Mac: run <code>launchctl setenv OLLAMA_ORIGINS &quot;{origin}&quot;</code>, then quit
-              Ollama from the menu bar and open it again.
+              Ollama from the menu bar and open it again. Run that command again after you restart
+              the Mac.
             </li>
             <li>
               Windows: run <code>setx OLLAMA_ORIGINS &quot;{origin}&quot;</code> in PowerShell (or
@@ -129,7 +141,7 @@ const LocalModelSettings = ({
         </li>
         <li>
           Press Test connection. Chrome or Edge may ask whether this site can reach devices on your
-          network; choose Allow. Safari does not allow it, so use Chrome, Edge or Firefox.
+          network; choose Allow. Safari and Brave may block it; Chrome, Edge or Firefox work best.
         </li>
       </ol>
 

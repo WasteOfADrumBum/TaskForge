@@ -9,10 +9,14 @@ import type { ChatMessage, ProviderAdapter } from './provider';
 // review path as every other mode; only the model call is relayed.
 export const BROWSER_PROVIDER_ID = 'browser-ollama';
 export const BROWSER_LABEL =
-  'Local model draft from Ollama on your computer, generated in your browser. The server did not run the model.';
-// A relayed answer is bounded like a provider response, so one browser cannot hand the server
-// an unbounded document.
-export const BROWSER_RESULT_MAX_CHARACTERS = 64000;
+  'Local model draft reported by your browser from Ollama on your computer. The server did not run or check the model.';
+// A relayed answer is bounded in UTF-8 bytes to what a run can store: the stored result holds the
+// text, and for structured workflows a formatted copy as well, within 64 KiB.
+export const BROWSER_TEXT_MAX_BYTES = 48000;
+export const BROWSER_VALUE_MAX_BYTES = 24000;
+const BROWSER_VALUE_MAX_DEPTH = 16;
+// The waiting relay calls the whole site holds at once, whoever they belong to.
+export const BROWSER_RUNS_MAX = 25;
 
 export interface BrowserPrompt {
   attemptId: string;
@@ -32,6 +36,14 @@ export type BrowserSubmission =
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const bytes = (text: string) => Buffer.byteLength(text, 'utf8');
+// Shallow enough to serialize safely; a deeply nested value is refused, not thrown on.
+const shallow = (value: unknown, depth = 0): boolean => {
+  if (depth > BROWSER_VALUE_MAX_DEPTH) return false;
+  if (Array.isArray(value)) return value.every((entry) => shallow(entry, depth + 1));
+  if (isRecord(value)) return Object.values(value).every((entry) => shallow(entry, depth + 1));
+  return true;
+};
 
 // Parses an untrusted submission body. Anything else is refused before it touches a pending run.
 export const readBrowserSubmission = (body: unknown): BrowserSubmission | null => {
@@ -40,12 +52,12 @@ export const readBrowserSubmission = (body: unknown): BrowserSubmission | null =
   const keys = Object.keys(body);
   if (keys.length !== 2) return null;
   if (typeof body.text === 'string') {
-    if (!body.text.trim() || body.text.length > BROWSER_RESULT_MAX_CHARACTERS) return null;
+    if (!body.text.trim() || bytes(body.text) > BROWSER_TEXT_MAX_BYTES) return null;
     return { attemptId: body.attemptId, text: body.text };
   }
   if ('value' in body) {
-    if (!isRecord(body.value)) return null;
-    if (JSON.stringify(body.value).length > BROWSER_RESULT_MAX_CHARACTERS) return null;
+    if (!isRecord(body.value) || !shallow(body.value)) return null;
+    if (bytes(JSON.stringify(body.value)) > BROWSER_VALUE_MAX_BYTES) return null;
     return { attemptId: body.attemptId, value: body.value };
   }
   if (body.error === 'unavailable' || body.error === 'invalid-output')

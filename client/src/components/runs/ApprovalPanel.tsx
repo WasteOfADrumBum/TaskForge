@@ -195,7 +195,7 @@ function ApprovalPanelContent({ agentId }: { agentId: string }) {
             {selected.executionMode === 'demo'
               ? 'Simulation: canned output, no model called.'
               : selected.executionMode === 'browser'
-                ? 'Local model draft from Ollama on your computer, generated in your browser.'
+                ? 'Local model draft reported by your browser from Ollama on your computer; the server did not run or check the model.'
                 : selected.executionMode === 'hosted'
                   ? `Hosted model draft (${hostedProviderName(selected.result)}).`
                   : 'Local inference draft.'}

@@ -761,6 +761,32 @@ describe('browser mode: a local model on the visitor’s own computer (KAN-86)',
     expect(f.fail).toHaveBeenCalled();
   });
 
+  it('caps how many local drafts the whole site holds open at once', async () => {
+    fixture();
+    const relay = createBrowserRelay();
+    const executor = createRunExecutor({ relay, browserTimeoutMs: 5000, browserRunsMax: 1 });
+    const controller = new AbortController();
+    const started = executor.execute(owner, id, 'browser', controller.signal).catch(() => null);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await expect(executor.execute(agent, id, 'browser')).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringMatching(/Too many local drafts/),
+    });
+    controller.abort();
+    await started;
+    expect(relay.size()).toBe(0);
+  });
+
+  it('leaves nothing waiting after a run times out', async () => {
+    fixture();
+    const relay = createBrowserRelay();
+    const executor = createRunExecutor({ relay, browserTimeoutMs: 30 });
+    await expect(executor.execute(owner, id, 'browser')).rejects.toMatchObject({
+      message: expect.stringMatching(/took too long/),
+    });
+    expect(relay.size()).toBe(0);
+  });
+
   it('keeps grounded knowledge answers off browser mode', async () => {
     const f = fixture();
     const executor = createRunExecutor({ relay: createBrowserRelay() });

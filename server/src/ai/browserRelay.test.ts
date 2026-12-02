@@ -1,7 +1,8 @@
 import { createAIProvider } from './provider';
 import {
   BROWSER_PROVIDER_ID,
-  BROWSER_RESULT_MAX_CHARACTERS,
+  BROWSER_TEXT_MAX_BYTES,
+  BROWSER_VALUE_MAX_BYTES,
   browserRelayKey,
   createBrowserRelay,
   readBrowserSubmission,
@@ -108,9 +109,16 @@ describe('browser relay (KAN-86)', () => {
       [],
       { attemptId: 'nope', text: 'ok' },
       { attemptId, text: '   ' },
-      { attemptId, text: 'x'.repeat(BROWSER_RESULT_MAX_CHARACTERS + 1) },
+      { attemptId, text: 'x'.repeat(BROWSER_TEXT_MAX_BYTES + 1) },
+      // Counted in UTF-8 bytes, so non-ASCII text cannot slip past the stored-result limit.
+      { attemptId, text: 'é'.repeat(BROWSER_TEXT_MAX_BYTES / 2 + 1) },
       { attemptId, value: [1] },
-      { attemptId, value: { big: 'x'.repeat(BROWSER_RESULT_MAX_CHARACTERS) } },
+      { attemptId, value: { big: 'x'.repeat(BROWSER_VALUE_MAX_BYTES) } },
+      // Deep nesting is refused rather than thrown on.
+      {
+        attemptId,
+        value: JSON.parse('{"a":'.repeat(20000) + '1' + '}'.repeat(20000)) as unknown,
+      },
       { attemptId, error: 'boom' },
       { attemptId, text: 'ok', extra: true },
     ])

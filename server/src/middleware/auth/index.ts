@@ -80,7 +80,11 @@ export const requireAuth = async (req: Request, res: Response, next: NextFunctio
       return res.status(503).json({ message: 'Sign-in check is unavailable. Try again shortly.' });
     }
     if (isWrite(req.method)) {
-      if (Number(req.headers['content-length'] ?? 0) > DEMO_BODY_MAX_BYTES) {
+      // A local model's answer (KAN-86) is bounded by the relay itself instead.
+      const limit = req.originalUrl.split('?')[0].endsWith('/browser-result')
+        ? 64 * 1024
+        : DEMO_BODY_MAX_BYTES;
+      if (Number(req.headers['content-length'] ?? 0) > limit) {
         return res.status(413).json({ message: 'That is too large for the demo.' });
       }
       return demoWrites(req, res, next);

@@ -41,6 +41,7 @@ import {
 import { isGeminiKeyShape } from '../../ai/gemini';
 import {
   BROWSER_PROVIDER_ID,
+  BROWSER_RUNS_MAX,
   browserRelay,
   browserRelayKey,
   type BrowserRelay,
@@ -80,6 +81,7 @@ export const createRunExecutor = (
     ownKeyTimeoutMs?: number;
     // Local models on a visitor's own computer are slower than hosted ones (KAN-86).
     browserTimeoutMs?: number;
+    browserRunsMax?: number;
     relay?: BrowserRelay;
     now?: () => number;
   } = {},
@@ -107,6 +109,7 @@ export const createRunExecutor = (
   if (!Number.isInteger(browserTimeoutMs) || browserTimeoutMs < 1 || browserTimeoutMs > 120000)
     throw new Error('Invalid browser run deadline');
   const relay = options.relay ?? browserRelay;
+  const browserRunsMax = options.browserRunsMax ?? BROWSER_RUNS_MAX;
   const providers = new Map<Mode, { configuration: string; provider: AIProvider }>();
   // Capacity slots: one per mode, and one per owner for runs on their own hosted key.
   const occupied = new Set<string>();
@@ -114,7 +117,7 @@ export const createRunExecutor = (
     string,
     { controller: AbortController; attemptId: string; version: number }
   >();
-  const key = (owner: string, id: string) => owner.toLowerCase() + ':' + id.toLowerCase();
+  const key = browserRelayKey;
   const providerFor = (
     mode: Mode,
     providerKey?: string,
@@ -273,6 +276,17 @@ export const createRunExecutor = (
           ? ownKeyTimeoutMs
           : timeoutMs;
     if (
+      mode === 'browser' &&
+      [...occupied].filter((taken) => taken.startsWith('browser:')).length >= browserRunsMax
+    )
+      return deny(
+        owner,
+        id,
+        'capacity-unavailable',
+        409,
+        'Too many local drafts are running on the site right now. Try again in a minute.',
+      );
+    if (
       workflow === 'knowledge' &&
       (mode !== 'local' || !validKnowledgeQuestion(allowed.run.input))
     )
@@ -293,6 +307,7 @@ export const createRunExecutor = (
       );
     if (occupied.has(slot))
       return deny(owner, id, 'capacity-unavailable', 409, 'Run execution capacity is busy');
+
     if (signal?.aborted) throw new RunExecutionError(409, 'Run request was interrupted');
     occupied.add(slot);
     let running: Awaited<ReturnType<typeof claimRun>> = null;
@@ -657,18 +672,18 @@ export const createRunExecutor = (
             'The model took too long to answer. Try a faster model, or run it again.',
           );
       }
-      if (mode === 'browser' && error instanceof AIProviderError) {
-        if (error.code === 'TIMEOUT')
+      if (mode === 'browser' && (error instanceof AIProviderError || abortCause === 'expired')) {
+        if (abortCause === 'expired' || (error as AIProviderError).code === 'TIMEOUT')
           throw new RunExecutionError(
             503,
             'Your local model took too long. Try a smaller model, or run it again.',
           );
-        if (error.code === 'UNAVAILABLE')
+        if ((error as AIProviderError).code === 'UNAVAILABLE')
           throw new RunExecutionError(
             503,
             'Your browser could not reach Ollama on your computer. Check it in Settings, then run it again.',
           );
-        if (error.code === 'INVALID_OUTPUT')
+        if ((error as AIProviderError).code === 'INVALID_OUTPUT')
           throw new RunExecutionError(
             503,
             'Your local model’s answer did not fit what TaskForge needs. Try a larger model, or run it again.',

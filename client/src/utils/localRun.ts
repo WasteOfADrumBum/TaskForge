@@ -1,4 +1,5 @@
-import { executeRun, getBrowserPrompt, postBrowserResult } from '../api/runs';
+import { RunApiError, executeRun, getBrowserPrompt, postBrowserResult } from '../api/runs';
+import { SessionExpiredError } from './session';
 import type { RunWorkflow, SuppliedResearchSource } from '../types/run';
 import { LocalModelError, localProblemMessage, runLocalModel } from './localOllama';
 
@@ -33,7 +34,8 @@ export const executeBrowserRun = async (options: {
   const relay = new AbortController();
   const stop = () => relay.abort();
   options.signal?.addEventListener('abort', stop, { once: true });
-  let problem: LocalModelError | null = null;
+  // Why the local side failed, when it did; the server's own message is used otherwise.
+  let problem: string | null = null;
   const execution = executeRun(
     token,
     id,
@@ -43,31 +45,57 @@ export const executeBrowserRun = async (options: {
     options.workflow,
     options.researchSources,
   );
+  const relayMessage = (error: unknown) =>
+    error instanceof RunApiError && error.status === 413
+      ? localProblemMessage('too-long')
+      : error instanceof RunApiError && error.status === 429
+        ? 'Too many local model requests from this account. Wait a few minutes, then run it again.'
+        : null;
   const answerPrompts = async () => {
     while (!relay.signal.aborted) {
       let prompt;
       try {
+        // The server holds this request open for a while when no prompt is waiting yet.
         prompt = await getBrowserPrompt(token, id, relay.signal);
-      } catch {
-        if (relay.signal.aborted) return;
-        await pause(pollMs, relay.signal);
+      } catch (error) {
+        if (relay.signal.aborted || error instanceof SessionExpiredError) return;
+        problem = relayMessage(error) ?? problem;
+        await pause(pollMs * 5, relay.signal);
         continue;
       }
       if (!prompt) {
         await pause(pollMs, relay.signal);
         continue;
       }
+      problem = null;
+      let answer;
       try {
-        const answer = await runLocalModel(baseUrl, model, prompt, relay.signal);
-        await postBrowserResult(token, id, { attemptId: prompt.attemptId, ...answer });
+        answer = await runLocalModel(baseUrl, model, prompt, relay.signal);
       } catch (error) {
         if (relay.signal.aborted) return;
-        problem = error instanceof LocalModelError ? error : new LocalModelError('bad-reply');
+        const local = error instanceof LocalModelError ? error : new LocalModelError('bad-reply');
+        problem = localProblemMessage(local.problem);
         // Tell the server at once, so the run fails now rather than at its deadline.
         await postBrowserResult(token, id, {
           attemptId: prompt.attemptId,
-          error: problem.problem === 'bad-reply' ? 'invalid-output' : 'unavailable',
+          error:
+            local.problem === 'bad-reply' || local.problem === 'too-long'
+              ? 'invalid-output'
+              : 'unavailable',
         }).catch(() => undefined);
+        continue;
+      }
+      try {
+        await postBrowserResult(token, id, { attemptId: prompt.attemptId, ...answer });
+      } catch (error) {
+        if (relay.signal.aborted || error instanceof SessionExpiredError) return;
+        // A 409 means the run already ended; its own message explains why.
+        problem = relayMessage(error);
+        if (problem)
+          await postBrowserResult(token, id, {
+            attemptId: prompt.attemptId,
+            error: 'invalid-output',
+          }).catch(() => undefined);
       }
     }
   };
@@ -75,8 +103,11 @@ export const executeBrowserRun = async (options: {
   try {
     return await execution;
   } catch (error) {
-    // The browser knows why the local call failed better than the server does.
-    if (problem) throw new Error(localProblemMessage((problem as LocalModelError).problem));
+    // Let the answering loop finish first, so its reason is known.
+    stop();
+    await answering;
+    // The browser knows why the local side failed better than the server does.
+    if (problem) throw new Error(problem);
     throw error;
   } finally {
     stop();

@@ -45,6 +45,12 @@ describe('local Ollama (KAN-86)', () => {
           { name: 'gpt-oss:120b-cloud' },
           { name: 'nomic-embed-text:latest' },
           { name: 'gemma3:4b' },
+          // A cloud model renamed with "ollama cp" still reports where it runs.
+          {
+            name: 'mymodel:latest',
+            remote_host: 'https://ollama.com:443',
+            remote_model: 'gpt-oss:120b',
+          },
         ],
       }),
     );
@@ -114,6 +120,24 @@ describe('local Ollama (KAN-86)', () => {
     ).resolves.toEqual({ value: { summary: 'ok' } });
     const sent = JSON.parse((fetch.mock.calls[1][1] as RequestInit).body as string);
     expect(sent).toMatchObject({ model: 'llama3.2', stream: false, format: schema });
+    // The context window fits the prompt, so Ollama does not drop TaskForge's instructions.
+    expect(sent.options).toMatchObject({ temperature: 0, num_ctx: 8192 });
+    const big = [{ role: 'user' as const, content: 'x'.repeat(30000) }];
+    await runLocalModel(DEFAULT_OLLAMA_URL, 'llama3.2', {
+      attemptId: 'c',
+      kind: 'chat',
+      messages: big,
+    });
+    expect(JSON.parse((fetch.mock.calls[2][1] as RequestInit).body as string).options.num_ctx).toBe(
+      16384,
+    );
+    await expect(
+      runLocalModel(DEFAULT_OLLAMA_URL, 'llama3.2', {
+        attemptId: 'd',
+        kind: 'chat',
+        messages: [{ role: 'user', content: 'x'.repeat(90000) }],
+      }),
+    ).rejects.toMatchObject({ problem: 'too-long' });
   });
 
   it('reports a missing model or an unusable answer', async () => {
