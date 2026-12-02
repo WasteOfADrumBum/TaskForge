@@ -32,14 +32,45 @@ export const getOAuthProviders = async (signal?: AbortSignal): Promise<ProviderF
   return { google: body.providers?.google === true, github: body.providers?.github === true };
 };
 
-export const exchangeOAuthCode = async (code: string, signal?: AbortSignal) => {
+// The tab that starts a Google or GitHub flow keeps a random nonce and sends only its SHA-256 to
+// the server. The finished flow's one-time code works only with that nonce, so a code (or a
+// connect link) handed to someone else's browser is useless there.
+const NONCE_KEY = 'tf_oauth_nonce';
+const toBase64Url = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+
+export const beginOAuthBinding = async (): Promise<string> => {
+  const nonce = toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  // Throws when the browser blocks tab storage; callers say so instead of starting the flow.
+  sessionStorage.setItem(NONCE_KEY, nonce);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nonce));
+  return toBase64Url(new Uint8Array(digest));
+};
+
+export const takeOAuthNonce = (): string | null => {
+  try {
+    const nonce = sessionStorage.getItem(NONCE_KEY);
+    sessionStorage.removeItem(NONCE_KEY);
+    return nonce;
+  } catch {
+    return null;
+  }
+};
+
+export const startOAuthSignIn = async (provider: OAuthProvider) =>
+  `${oauthStartUrl(provider)}?b=${await beginOAuthBinding()}`;
+
+export const exchangeOAuthCode = async (code: string, nonce: string, signal?: AbortSignal) => {
   const response = await fetchApi(
     API_URL + '/api/auth/oauth/exchange',
     {
       method: 'POST',
       signal,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code }),
+      body: JSON.stringify({ code, nonce }),
     },
     { mutation: false },
   );
@@ -78,7 +109,27 @@ export const startOAuthLink = async (token: string, provider: OAuthProvider) => 
   if (!url.startsWith(`${API_URL}/api/auth/oauth/${provider}/start?link=`)) {
     throw new Error('Unable to start connecting');
   }
-  return url;
+  return `${url}&b=${await beginOAuthBinding()}`;
+};
+
+export const completeOAuthLink = async (
+  token: string,
+  code: string,
+  nonce: string,
+): Promise<OAuthProvider> => {
+  const response = await authenticatedFetch(`${API_URL}/api/auth/oauth/link/complete`, {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify({ code, nonce }),
+  });
+  const body = await readAuthenticatedJson<{ provider?: OAuthProvider; code?: string }>(
+    response,
+    token,
+  ).catch(() => ({}) as { provider?: OAuthProvider; code?: string });
+  if (!response.ok || !body.provider) {
+    throw new Error(describeOAuthError(body.code ?? 'session-mismatch') ?? 'Unable to connect');
+  }
+  return body.provider;
 };
 
 export const removeSignInMethod = async (token: string, provider: OAuthProvider) => {
@@ -98,8 +149,14 @@ const OAUTH_ERROR_MESSAGES: Record<string, string> = {
   'email-unverified':
     'That account has no verified email address. Verify it with the provider, or sign in another way.',
   'email-in-use':
-    'An account already uses that email. Sign in with your password (or use “Forgot password?”), then connect this option in Settings.',
+    'An account already uses that email. Sign in the way you usually do, then connect this option in Settings. Forgot your password? Use “Forgot password?” below.',
+  'connect-in-settings':
+    'An account already uses that email. Sign in the way you usually do, then connect this option in Settings.',
+  'provider-already-linked':
+    'Your account already has a different account from this provider connected. Sign in with that one, or disconnect it in Settings first.',
   'identity-in-use': 'That account is already connected to a different TaskForge account.',
+  'session-mismatch':
+    'That connect link expired or was opened in a different tab or account. Try again from Settings.',
   'account-missing': 'Your TaskForge account could not be found. Sign in again.',
 };
 export const describeOAuthError = (code: string | null) =>
@@ -110,10 +167,12 @@ export const takeHashParam = (name: string) => {
   const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
   const value = params.get(name);
   if (value !== null) {
+    params.delete(name);
+    const rest = params.toString();
     window.history.replaceState(
       window.history.state,
       '',
-      window.location.pathname + window.location.search,
+      window.location.pathname + window.location.search + (rest ? `#${rest}` : ''),
     );
   }
   return value;

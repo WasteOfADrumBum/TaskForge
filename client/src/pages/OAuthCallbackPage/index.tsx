@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Spinner, Stack } from '@onesmall/ui';
 import { useNavigate } from 'react-router-dom';
-import { exchangeOAuthCode, takeHashParam } from '../../api/oauth';
+import { exchangeOAuthCode, takeHashParam, takeOAuthNonce } from '../../api/oauth';
 import AuthPageFrame from '../../components/auth/AuthPageFrame';
 import styles from '../../components/auth/AuthPage.module.css';
 import TextLink from '../../components/auth/TextLink';
@@ -19,6 +19,8 @@ const OAuthCallbackPage = () => {
     const value = takeHashParam('code');
     return value && CODE_PATTERN.test(value) ? value : null;
   });
+  // The nonce this tab kept when it started the flow; without it the code is refused.
+  const [nonce] = useState(takeOAuthNonce);
   const [error, setError] = useState<string | null>(() =>
     code ? null : 'This sign-in link is missing or broken. Start again from the sign-in page.',
   );
@@ -30,7 +32,7 @@ const OAuthCallbackPage = () => {
   useEffect(() => {
     if (started.current || !code) return;
     started.current = true;
-    exchangeOAuthCode(code)
+    exchangeOAuthCode(code, nonce ?? '')
       .then((token) => {
         dispatch(clearAuth());
         localStorage.setItem('token', token);
@@ -40,7 +42,7 @@ const OAuthCallbackPage = () => {
       .catch((caught: unknown) => {
         setError(caught instanceof Error ? caught.message : 'Sign-in did not finish. Try again.');
       });
-  }, [code, dispatch, navigate]);
+  }, [code, nonce, dispatch, navigate]);
 
   return (
     <AuthPageFrame>

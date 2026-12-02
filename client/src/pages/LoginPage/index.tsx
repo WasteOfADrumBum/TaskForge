@@ -32,6 +32,11 @@ const LoginPage = () => {
   const [requestMessage, setRequestMessage] = useState<string | null>(null);
   // A Google or GitHub sign-in that failed comes back as #oauth_error=<code>.
   const [oauthError] = useState(() => describeOAuthError(takeHashParam('oauth_error')));
+  const oauthErrorRef = useRef<HTMLParagraphElement>(null);
+  // An alert that is already on the page when it loads is often not read, so move focus to it.
+  useEffect(() => {
+    if (oauthError) oauthErrorRef.current?.focus();
+  }, [oauthError]);
   const requestState = useDelayedRequest();
   const { begin, cancel } = requestState;
   const ownerVersion = useRef<number | null>(null);
@@ -111,7 +116,7 @@ const LoginPage = () => {
             </p>
           </div>
           {oauthError && (
-            <p role="alert" className="os-text-danger os-m-0">
+            <p ref={oauthErrorRef} tabIndex={-1} role="alert" className="os-text-danger os-m-0">
               {oauthError}
             </p>
           )}

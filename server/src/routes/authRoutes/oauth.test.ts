@@ -5,11 +5,18 @@ jest.mock('../../middleware/authRateLimit', () => ({
     forgotPassword: [],
     resetPassword: [],
     oauth: [],
+    oauthStart: [],
   }),
 }));
 jest.mock('../../models/userModel', () => ({
   OAUTH_PROVIDERS: ['google', 'github'],
-  User: { findOne: jest.fn(), findById: jest.fn(), create: jest.fn() },
+  User: {
+    findOne: jest.fn(),
+    findById: jest.fn(),
+    create: jest.fn(),
+    updateOne: jest.fn(),
+    collection: { createIndex: jest.fn() },
+  },
 }));
 jest.mock('../../models/oauthTicketModel', () => ({
   OAuthTicket: { create: jest.fn(), findOneAndDelete: jest.fn() },
@@ -25,7 +32,12 @@ import app from '../../app';
 import { OAuthTicket } from '../../models/oauthTicketModel';
 import { User } from '../../models/userModel';
 import { findUserByEmail } from '../../services/authService';
+import { hashNonce } from '../../services/oauthService';
 import { signSessionToken } from '../../services/sessionService';
+
+// The browser tab's nonce and the hash it sends to /start.
+const nonce = 'n'.repeat(43);
+const binding = hashNonce(nonce);
 
 const ENV_KEYS = [
   'OAUTH_CALLBACK_BASE',
@@ -47,7 +59,7 @@ const json = (body: unknown, ok = true) =>
   ({ ok, text: async () => JSON.stringify(body) }) as Response;
 
 // Start a flow and return its state cookie and state value, as a browser would carry them.
-const startFlow = async (path = '/api/auth/oauth/google/start') => {
+const startFlow = async (path = `/api/auth/oauth/google/start?b=${binding}`) => {
   const response = await request(app).get(path);
   const cookie = ([] as string[]).concat(response.headers['set-cookie'] ?? [])[0] ?? '';
   const state = new URL(response.headers.location).searchParams.get('state');
@@ -70,12 +82,12 @@ describe('Google and GitHub sign-in routes', () => {
     expect((await request(app).get('/api/auth/providers')).body).toEqual({
       providers: { google: false, github: false },
     });
-    expect((await request(app).get('/api/auth/oauth/google/start')).status).toBe(404);
+    expect((await request(app).get(`/api/auth/oauth/google/start?b=${binding}`)).status).toBe(404);
     enable();
     expect((await request(app).get('/api/auth/providers')).body).toEqual({
       providers: { google: true, github: false },
     });
-    const github = await request(app).get('/api/auth/oauth/github/start');
+    const github = await request(app).get(`/api/auth/oauth/github/start?b=${binding}`);
     expect(github.status).toBe(303);
     expect(github.headers.location).toBe(
       'https://app.example.com/login#oauth_error=provider-disabled',
@@ -94,6 +106,10 @@ describe('Google and GitHub sign-in routes', () => {
     expect(header).toMatch(/Secure/);
     expect(header).toMatch(/Path=\/api\/auth\/oauth/);
     expect(response.headers['cache-control']).toBe('no-store');
+    const unbound = await request(app).get('/api/auth/oauth/google/start');
+    expect(unbound.headers.location).toBe(
+      'https://app.example.com/login#oauth_error=invalid-state',
+    );
   });
 
   it('refuses a callback without the cookie, with a changed state, or after the user cancels', async () => {
@@ -143,13 +159,23 @@ describe('Google and GitHub sign-in routes', () => {
     jest.mocked(User.findById).mockReturnValueOnce({
       select: jest.fn().mockResolvedValue({ tokenVersion: 3 }),
     } as never);
-    const exchanged = await request(app).post('/api/auth/oauth/exchange').send({ code });
+    expect(jest.mocked(OAuthTicket.create).mock.calls[0][0]).toMatchObject({
+      kind: 'session',
+      binding,
+    });
+    // Without this tab's nonce (someone else's browser), the code is refused before any lookup.
+    const foreign = await request(app).post('/api/auth/oauth/exchange').send({ code });
+    expect(foreign.status).toBe(400);
+    expect(OAuthTicket.findOneAndDelete).not.toHaveBeenCalled();
+    const exchanged = await request(app).post('/api/auth/oauth/exchange').send({ code, nonce });
     expect(exchanged.status).toBe(200);
     const payload = jwt.verify(exchanged.body.token, 'test-jwt-secret') as JwtPayload;
     expect(payload).toMatchObject({ id: 'u-new', v: 3 });
 
     jest.mocked(OAuthTicket.findOneAndDelete).mockResolvedValueOnce(null);
-    expect((await request(app).post('/api/auth/oauth/exchange').send({ code })).status).toBe(400);
+    expect((await request(app).post('/api/auth/oauth/exchange').send({ code, nonce })).status).toBe(
+      400,
+    );
   });
 
   it('sends a sign-in for an unverified password account back with a fixed error', async () => {
@@ -172,7 +198,7 @@ describe('Google and GitHub sign-in routes', () => {
     expect(User.create).not.toHaveBeenCalled();
   });
 
-  it('connects Google from Settings only for the signed-in user', async () => {
+  it('connects Google from Settings only after the same signed-in tab confirms it', async () => {
     enable();
     expect((await request(app).post('/api/auth/oauth/google/link')).status).toBe(401);
     const token = signSessionToken('u1', 0);
@@ -188,27 +214,64 @@ describe('Google and GitHub sign-in routes', () => {
       kind: 'link',
     });
 
-    const stale = await request(app).get('/api/auth/oauth/google/start?link=bad');
+    const stale = await request(app).get(`/api/auth/oauth/google/start?link=bad&b=${binding}`);
     expect(stale.headers.location).toBe(
       'https://app.example.com/settings#oauth_error=invalid-state',
     );
 
     jest.mocked(OAuthTicket.findOneAndDelete).mockResolvedValueOnce({ user: 'u1' } as never);
     const linkPath = new URL(link.body.url);
-    const { cookie, state } = await startFlow(linkPath.pathname + linkPath.search);
+    const { cookie, state } = await startFlow(
+      `${linkPath.pathname}${linkPath.search}&b=${binding}`,
+    );
     jest
       .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(json({ access_token: 'a' }))
       .mockResolvedValueOnce(json({ sub: 'g-3', email: 'work@example.com', email_verified: true }));
-    const me = { _id: 'u1', identities: [] as unknown[], save: jest.fn() };
-    jest.mocked(User.findOne).mockResolvedValueOnce(null);
-    jest.mocked(User.findById).mockResolvedValueOnce(me as never);
     const callback = await request(app)
       .get(`/api/auth/oauth/google/callback?state=${state}&code=c`)
       .set('Cookie', cookie);
-    expect(callback.headers.location).toBe('https://app.example.com/settings#oauth=linked-google');
-    expect(me.identities).toHaveLength(1);
-    expect(me.save).toHaveBeenCalled();
+    // Nothing is linked by the callback itself.
+    expect(User.updateOne).not.toHaveBeenCalled();
+    const location = new URL(callback.headers.location);
+    expect(location.origin + location.pathname).toBe('https://app.example.com/settings');
+    const linkCode = new URLSearchParams(location.hash.slice(1)).get('link_code');
+    expect(linkCode).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(jest.mocked(OAuthTicket.create).mock.calls.at(-1)?.[0]).toMatchObject({
+      user: 'u1',
+      kind: 'pending-link',
+      binding,
+      identity: { provider: 'google', subject: 'g-3', email: 'work@example.com' },
+    });
+
+    // Another account's session cannot confirm it: the ticket lookup is scoped to the caller.
+    jest.mocked(OAuthTicket.findOneAndDelete).mockResolvedValueOnce(null);
+    const otherUser = await request(app)
+      .post('/api/auth/oauth/link/complete')
+      .set('Authorization', `Bearer ${signSessionToken('u2', 0)}`)
+      .send({ code: linkCode, nonce });
+    expect(otherUser.status).toBe(400);
+    expect(jest.mocked(OAuthTicket.findOneAndDelete).mock.calls.at(-1)?.[0]).toMatchObject({
+      user: 'u2',
+      kind: 'pending-link',
+      binding,
+    });
+
+    jest.mocked(OAuthTicket.findOneAndDelete).mockResolvedValueOnce({
+      user: 'u1',
+      identity: { provider: 'google', subject: 'g-3', email: 'work@example.com' },
+    } as never);
+    jest.mocked(User.findOne).mockResolvedValueOnce(null);
+    jest.mocked(User.findById).mockReturnValueOnce({
+      select: jest.fn().mockResolvedValue({ _id: 'u1' }),
+    } as never);
+    jest.mocked(User.updateOne).mockResolvedValueOnce({ modifiedCount: 1 } as never);
+    const confirmed = await request(app)
+      .post('/api/auth/oauth/link/complete')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ code: linkCode, nonce });
+    expect(confirmed.status).toBe(200);
+    expect(confirmed.body).toEqual({ provider: 'google', message: 'Connected' });
   });
 
   it('lists sign-in methods and refuses to remove the last one', async () => {

@@ -105,6 +105,8 @@ Full details, including the auth, deployment, and CI flows, are in [docs/archite
 5. A response that arrives after the user has logged out or logged in again is discarded, so an old request can never sign out a new session.
 6. Protected pages also check the token's expiry before rendering. This is a UX check only; the server is always the authority.
 
+People can also sign in with Google or GitHub once the owner turns them on (see the [release runbook](docs/release-runbook.md#turn-on-google-and-github-sign-in)). That flow runs on TaskForge's own server and ends with the same JWT; an account made that way has no password until its owner sets one through "Forgot password?". Settings › Sign-in methods connects or disconnects them.
+
 Logout is stateless: the client discards the token, and there is no refresh token. Completing a password reset signs out every earlier session: tokens carry the account's session version, and the server rejects one older than the account's current version.
 
 ## Testing and quality

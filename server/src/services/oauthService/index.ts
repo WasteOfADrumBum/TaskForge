@@ -3,6 +3,7 @@ import { requireEnv } from '../../config/env';
 import { OAuthTicket } from '../../models/oauthTicketModel';
 import { User, OAUTH_PROVIDERS, type OAuthProvider } from '../../models/userModel';
 import { readAppUrl } from '../mailService';
+import { createRunIndexGuard } from '../runService';
 
 // Google and GitHub sign-in on TaskForge's own server (KAN-84). No outside auth vendor: the
 // authorization-code flow with PKCE runs here, and sessions stay TaskForge's own JWTs.
@@ -24,7 +25,7 @@ const ENDPOINTS: Record<OAuthProvider, ProviderEndpoints> = {
   github: {
     authorizeUrl: 'https://github.com/login/oauth/authorize',
     tokenUrl: 'https://github.com/login/oauth/access_token',
-    scope: 'read:user user:email',
+    scope: 'user:email',
   },
 };
 
@@ -79,6 +80,8 @@ export interface OAuthState {
   provider: OAuthProvider;
   mode: 'signin' | 'link';
   userId?: string;
+  // SHA-256 (base64url) of a nonce held only by the browser tab that started the flow.
+  binding: string;
   exp: number;
 }
 const stateKey = () =>
@@ -106,6 +109,7 @@ export const openState = (cookie: string | undefined, now = Date.now()): OAuthSt
       !isOAuthProvider(value.provider) ||
       (value.mode !== 'signin' && value.mode !== 'link') ||
       (value.mode === 'link' && typeof value.userId !== 'string') ||
+      !isBindingShape(value.binding) ||
       typeof value.exp !== 'number' ||
       value.exp * 1000 < now
     )
@@ -135,9 +139,14 @@ export const stateCookieHeader = (value: string, maxAge: number, secure: boolean
   ].join('; ');
 
 // --- Authorization request ------------------------------------------------------------------
+export const isBindingShape = (value: unknown): value is string =>
+  typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
+export const hashNonce = (nonce: string) => createHash('sha256').update(nonce).digest('base64url');
+
 export const newFlow = (
   provider: OAuthProvider,
   mode: OAuthState['mode'],
+  binding: string,
   userId?: string,
   now = Date.now(),
 ): OAuthState => ({
@@ -146,6 +155,7 @@ export const newFlow = (
   provider,
   mode,
   ...(userId && { userId }),
+  binding,
   exp: Math.floor(now / 1000) + STATE_TTL_SECONDS,
 });
 
@@ -177,7 +187,10 @@ export const OAUTH_ERROR_CODES = [
   'provider-error',
   'email-unverified',
   'email-in-use',
+  'connect-in-settings',
+  'provider-already-linked',
   'identity-in-use',
+  'session-mismatch',
   'account-missing',
 ] as const;
 export type OAuthErrorCode = (typeof OAUTH_ERROR_CODES)[number];
@@ -193,6 +206,10 @@ export interface ProviderIdentity {
   provider: OAuthProvider;
   subject: string;
   email: string;
+  // True only when the provider controls the email's domain (a Gmail address, or a Google
+  // Workspace account whose hosted domain is the email's), so a verified flag cannot outlive the
+  // person's access to that mailbox. Only then may sign-in join an existing account by email.
+  emailAuthoritative?: boolean;
 }
 type Fetch = typeof globalThis.fetch;
 const TIMEOUT_MS = 10_000;
@@ -266,10 +283,20 @@ export const fetchIdentity = async (
     if (typeof info.sub !== 'string' || !info.sub || info.sub.length > 200)
       throw new OAuthError('provider-error');
     if (!email || info.email_verified !== true) throw new OAuthError('email-unverified');
-    return { provider: 'google', subject: info.sub, email };
+    const domain = email.slice(email.lastIndexOf('@') + 1);
+    const emailAuthoritative =
+      domain === 'gmail.com' ||
+      domain === 'googlemail.com' ||
+      (typeof info.hd === 'string' && info.hd.toLowerCase() === domain);
+    return { provider: 'google', subject: info.sub, email, emailAuthoritative };
   }
 
-  const headers = { ...auth, 'user-agent': 'TaskForge', 'x-github-api-version': '2022-11-28' };
+  const headers = {
+    ...auth,
+    accept: 'application/vnd.github+json',
+    'user-agent': 'TaskForge',
+    'x-github-api-version': '2022-11-28',
+  };
   const user = await readJsonResponse(
     await call(fetchFn, 'https://api.github.com/user', { headers }),
   );
@@ -279,7 +306,9 @@ export const fetchIdentity = async (
   if (!emailsResponse.ok) throw new OAuthError('provider-error');
   let emails: unknown;
   try {
-    emails = JSON.parse(await emailsResponse.text());
+    const text = await emailsResponse.text();
+    if (text.length > 64 * 1024) throw new OAuthError('provider-error');
+    emails = JSON.parse(text);
   } catch {
     throw new OAuthError('provider-error');
   }
@@ -294,95 +323,176 @@ export const fetchIdentity = async (
 };
 
 // --- Account resolution ---------------------------------------------------------------------
-type UserDoc = NonNullable<Awaited<ReturnType<typeof User.findById>>>;
-
-// Sign-in: match the outside account first, then a verified TaskForge account with the same
-// email, else create one. An unverified account with that email (for example one registered
-// with a password, which TaskForge never confirms) is never linked automatically: that would let
-// whoever registered the address first take over the real owner's sign-in.
-export const resolveSignIn = async (identity: ProviderIdentity, now = new Date()) => {
-  const known = await User.findOne({
+const isDuplicateKey = (error: unknown) =>
+  !!error && typeof error === 'object' && 'code' in error && error.code === 11000;
+const findByIdentity = (identity: ProviderIdentity) =>
+  User.findOne({
     identities: { $elemMatch: { provider: identity.provider, subject: identity.subject } },
   });
+const storedIdentity = ({ provider, subject, email }: ProviderIdentity, linkedAt: Date) => ({
+  provider,
+  subject,
+  email,
+  linkedAt,
+});
+
+// Add an identity atomically, only while the account has none from that provider, so two tabs
+// connecting at once cannot leave it with two Google accounts.
+const pushIdentity = async (userId: unknown, identity: ProviderIdentity, now: Date) => {
+  try {
+    const result = await User.updateOne(
+      { _id: userId, 'identities.provider': { $ne: identity.provider } },
+      { $push: { identities: storedIdentity(identity, now) } },
+    );
+    return result.modifiedCount === 1;
+  } catch (error) {
+    if (isDuplicateKey(error)) throw new OAuthError('identity-in-use');
+    throw error;
+  }
+};
+
+// Unique (provider, subject) across accounts must hold even when Mongoose's background index
+// build is off or slow, so it is created and acknowledged before any identity is written.
+const identityIndexGuard = createRunIndexGuard(() =>
+  User.collection.createIndex(
+    { 'identities.provider': 1, 'identities.subject': 1 },
+    {
+      unique: true,
+      partialFilterExpression: { 'identities.subject': { $exists: true } },
+      maxTimeMS: 5000,
+    },
+  ),
+);
+const ensureIdentityIndex = async () => {
+  try {
+    await identityIndexGuard();
+  } catch {
+    throw new OAuthError('provider-error');
+  }
+};
+
+// Sign-in: match the outside account first. A new email gets a new account. An existing account
+// with that email is joined only when both sides have proven the address: the TaskForge account
+// is verified (made with Google or GitHub, or finished a password reset) and the provider controls
+// the email's domain. Otherwise the person signs in as usual and connects from Settings, so
+// whoever registered an address first can never capture its real owner's sign-in.
+export const resolveSignIn = async (identity: ProviderIdentity, now = new Date()) => {
+  await ensureIdentityIndex();
+  const known = await findByIdentity(identity);
   if (known) return known;
   const existing = await User.findOne({ email: identity.email });
   if (existing) {
-    if (!existing.emailVerified) throw new OAuthError('email-in-use');
     if (existing.identities.some((entry) => entry.provider === identity.provider))
-      throw new OAuthError('email-in-use');
-    existing.identities.push({ ...identity, linkedAt: now });
-    await existing.save();
+      throw new OAuthError('provider-already-linked');
+    if (!existing.emailVerified) throw new OAuthError('email-in-use');
+    if (!identity.emailAuthoritative) throw new OAuthError('connect-in-settings');
+    if (!(await pushIdentity(existing._id, identity, now)))
+      throw new OAuthError('provider-already-linked');
     return existing;
   }
   try {
     return await User.create({
       email: identity.email,
       emailVerified: true,
-      identities: [{ ...identity, linkedAt: now }],
+      identities: [storedIdentity(identity, now)],
     });
   } catch (error) {
-    if (error && typeof error === 'object' && 'code' in error && error.code === 11000)
-      throw new OAuthError('email-in-use');
-    throw error;
+    if (!isDuplicateKey(error)) throw error;
+    // Two first sign-ins at once (two tabs, a retry): the other one made the account.
+    const raced = await findByIdentity(identity);
+    if (raced) return raced;
+    throw new OAuthError('email-in-use');
   }
 };
 
-// Connect from Settings: the signed-in user proved who they are, so link any outside account
-// that is not already linked to someone else.
+// Connect from Settings, confirmed by the signed-in app: link any outside account that is not
+// already linked to someone else.
 export const linkIdentity = async (
   userId: string,
   identity: ProviderIdentity,
   now = new Date(),
-): Promise<UserDoc> => {
-  const owner = await User.findOne({
-    identities: { $elemMatch: { provider: identity.provider, subject: identity.subject } },
-  });
+): Promise<void> => {
+  await ensureIdentityIndex();
+  const owner = await findByIdentity(identity);
   if (owner && String(owner._id) !== userId) throw new OAuthError('identity-in-use');
-  const user = await User.findById(userId);
+  if (owner) return;
+  const user = await User.findById(userId).select('_id');
   if (!user) throw new OAuthError('account-missing');
-  if (owner) return user;
-  if (user.identities.some((entry) => entry.provider === identity.provider))
-    throw new OAuthError('identity-in-use');
-  user.identities.push({ ...identity, linkedAt: now });
-  try {
-    await user.save();
-  } catch (error) {
-    if (error && typeof error === 'object' && 'code' in error && error.code === 11000)
-      throw new OAuthError('identity-in-use');
-    throw error;
-  }
-  return user;
+  if (!(await pushIdentity(user._id, identity, now)))
+    throw new OAuthError('provider-already-linked');
 };
 
 // --- One-time tickets -------------------------------------------------------------------------
-const TICKET_TTL_MS = { session: 2 * 60_000, link: 5 * 60_000 } as const;
+type TicketKind = 'session' | 'link' | 'pending-link';
+const TICKET_TTL_MS: Record<TicketKind, number> = {
+  session: 2 * 60_000,
+  link: 5 * 60_000,
+  'pending-link': 5 * 60_000,
+};
 export const hashTicket = (ticket: string) => createHash('sha256').update(ticket).digest('hex');
 export const isTicketShape = (value: unknown): value is string =>
   typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
 
-export const issueTicket = async (userId: string, kind: 'session' | 'link', now = Date.now()) => {
+export const issueTicket = async (
+  userId: string,
+  kind: TicketKind,
+  extra: { binding?: string; identity?: ProviderIdentity } = {},
+  now = Date.now(),
+) => {
   const ticket = randomBytes(32).toString('base64url');
   await OAuthTicket.create({
     tokenHash: hashTicket(ticket),
     user: userId,
     kind,
+    ...(extra.binding && { binding: extra.binding }),
+    ...(extra.identity && {
+      identity: {
+        provider: extra.identity.provider,
+        subject: extra.identity.subject,
+        email: extra.identity.email,
+      },
+    }),
     expiresAt: new Date(now + TICKET_TTL_MS[kind]),
   });
   return ticket;
 };
 
+// Redeem once. A bound ticket needs the nonce whose hash it carries.
 export const consumeTicket = async (
   ticket: unknown,
-  kind: 'session' | 'link',
+  kind: TicketKind,
+  options: { nonce?: unknown; userId?: string } = {},
   now = new Date(),
-): Promise<string | null> => {
+): Promise<{ userId: string; identity?: ProviderIdentity } | null> => {
   if (!isTicketShape(ticket)) return null;
-  const record = await OAuthTicket.findOneAndDelete({
+  const filter: Record<string, unknown> = {
     tokenHash: hashTicket(ticket),
     kind,
     expiresAt: { $gt: now },
-  });
-  return record ? String(record.user) : null;
+  };
+  if (kind !== 'link') {
+    if (typeof options.nonce !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(options.nonce))
+      return null;
+    filter.binding = hashNonce(options.nonce);
+  }
+  if (options.userId) filter.user = options.userId;
+  const record = await OAuthTicket.findOneAndDelete(filter);
+  if (!record) return null;
+  const identity = record.identity as
+    { provider?: unknown; subject?: unknown; email?: unknown } | undefined;
+  return {
+    userId: String(record.user),
+    ...(identity &&
+      isOAuthProvider(identity.provider) &&
+      typeof identity.subject === 'string' &&
+      typeof identity.email === 'string' && {
+        identity: {
+          provider: identity.provider,
+          subject: identity.subject,
+          email: identity.email,
+        },
+      }),
+  };
 };
 
 // Remove a sign-in method, but never the last way in.

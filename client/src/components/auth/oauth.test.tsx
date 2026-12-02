@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp, signIn } from '../../test/renderApp';
 import { store } from '../../redux/store';
 import { clearAuth } from '../../redux/slices/authSlice';
+import { startOAuthSignIn, takeHashParam, takeOAuthNonce } from '../../api/oauth';
 
 const reply = (status: number, body: unknown) => ({
   status,
@@ -25,6 +26,7 @@ const stubApi = (routes: Record<string, (init?: RequestInit) => ReturnType<typeo
 afterEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
+  sessionStorage.clear();
   store.dispatch(clearAuth());
   window.history.replaceState(null, '', '/');
 });
@@ -35,20 +37,34 @@ describe('Google and GitHub sign-in', () => {
     renderApp('/login');
     expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeInTheDocument();
     await waitFor(() => expect(fetch).toHaveBeenCalled());
-    expect(screen.queryByRole('link', { name: /continue with/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /continue with/i })).not.toBeInTheDocument();
   });
 
-  it('offers only the turned-on providers as links to the server start page', async () => {
+  it('offers only the turned-on providers', async () => {
     stubApi({
       'GET /api/auth/providers': () => reply(200, { providers: { google: true, github: false } }),
     });
     renderApp('/login');
-    const google = await screen.findByRole('link', { name: 'Continue with Google' });
-    expect(google).toHaveAttribute(
-      'href',
-      expect.stringMatching(/\/api\/auth\/oauth\/google\/start$/),
+    expect(await screen.findByRole('button', { name: 'Continue with Google' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Continue with GitHub' })).not.toBeInTheDocument();
+  });
+
+  it('starts at the server with the hash of a nonce that only this tab keeps', async () => {
+    const url = new URL(await startOAuthSignIn('github'));
+    expect(url.pathname).toBe('/api/auth/oauth/github/start');
+    const nonce = sessionStorage.getItem('tf_oauth_nonce')!;
+    expect(nonce).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const digest = new Uint8Array(
+      await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nonce)),
     );
-    expect(screen.queryByRole('link', { name: 'Continue with GitHub' })).not.toBeInTheDocument();
+    const expected = btoa(String.fromCharCode(...digest))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
+    expect(url.searchParams.get('b')).toBe(expected);
+    expect(url.toString()).not.toContain(nonce);
+    expect(takeOAuthNonce()).toBe(nonce);
+    expect(sessionStorage.getItem('tf_oauth_nonce')).toBeNull();
   });
 
   it('explains a failed provider sign-in from the redirect and clears it from the address bar', async () => {
@@ -66,12 +82,14 @@ describe('Google and GitHub sign-in', () => {
     const fetchMock = stubApi({
       'POST /api/auth/oauth/exchange': () => reply(200, { token: 'session-jwt' }),
     });
+    sessionStorage.setItem('tf_oauth_nonce', 'k'.repeat(43));
     window.history.replaceState(null, '', `/oauth/callback#code=${code}`);
     renderApp('/oauth/callback');
     await waitFor(() => expect(localStorage.getItem('token')).toBe('session-jwt'));
     expect(window.location.hash).toBe('');
     const exchange = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/exchange'));
-    expect(JSON.parse(String(exchange?.[1]?.body))).toEqual({ code });
+    expect(JSON.parse(String(exchange?.[1]?.body))).toEqual({ code, nonce: 'k'.repeat(43) });
+    expect(sessionStorage.getItem('tf_oauth_nonce')).toBeNull();
     expect(store.getState().auth.token).toBe('session-jwt');
   });
 
@@ -133,17 +151,51 @@ describe('Settings sign-in methods', () => {
     renderApp('/settings');
     const button = await screen.findByRole('button', { name: 'Disconnect Google' });
     expect(button).toBeDisabled();
-    expect(screen.getByText(/only way to sign in/)).toBeInTheDocument();
+    expect(button).toHaveAccessibleDescription(/only way to sign in/);
   });
 
-  it('confirms a provider connected on the way back from it', async () => {
+  it('confirms a connect flow from this tab, then announces it', async () => {
     signIn();
-    stubApi({ 'GET /api/auth/identities': () => reply(200, methods()) });
-    window.history.replaceState(null, '', '/settings#oauth=linked-google');
+    sessionStorage.setItem('tf_oauth_nonce', 'k'.repeat(43));
+    const fetchMock = stubApi({
+      'POST /api/auth/oauth/link/complete': () =>
+        reply(200, { provider: 'google', message: 'Connected' }),
+      'GET /api/auth/identities': () => reply(200, methods()),
+    });
+    window.history.replaceState(null, '', `/settings#link_code=${'c'.repeat(43)}`);
     renderApp('/settings');
     const panel = (await screen.findByRole('heading', { name: 'Sign-in methods' })).parentElement!;
-    expect(within(panel).getByRole('status')).toHaveTextContent('Google connected.');
+    await waitFor(() =>
+      expect(within(panel).getByRole('status')).toHaveTextContent('Google connected.'),
+    );
     expect(window.location.hash).toBe('');
+    const complete = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/link/complete'));
+    expect(JSON.parse(String(complete?.[1]?.body))).toEqual({
+      code: 'c'.repeat(43),
+      nonce: 'k'.repeat(43),
+    });
+  });
+
+  it('explains a connect link opened in another tab or account', async () => {
+    signIn();
+    stubApi({
+      'POST /api/auth/oauth/link/complete': () =>
+        reply(400, { code: 'session-mismatch', message: 'expired' }),
+      'GET /api/auth/identities': () => reply(200, methods()),
+    });
+    window.history.replaceState(null, '', `/settings#link_code=${'c'.repeat(43)}`);
+    renderApp('/settings');
+    expect(await screen.findByText(/opened in a different tab or account/)).toBeInTheDocument();
+  });
+
+  it('keeps showing a connected provider after the owner turns that provider off', async () => {
+    signIn();
+    stubApi({
+      'GET /api/auth/identities': () =>
+        reply(200, methods({ providers: { google: false, github: false } })),
+    });
+    renderApp('/settings');
+    expect(await screen.findByRole('button', { name: 'Disconnect Google' })).toBeEnabled();
   });
 
   it('stays hidden while no provider is turned on', async () => {
@@ -157,4 +209,12 @@ describe('Settings sign-in methods', () => {
     await waitFor(() => expect(fetch).toHaveBeenCalled());
     expect(screen.queryByRole('heading', { name: 'Sign-in methods' })).not.toBeInTheDocument();
   });
+});
+
+it('removes only the requested key from the address-bar fragment', () => {
+  window.history.replaceState(null, '', '/settings#link_code=abc&other=1');
+  expect(takeHashParam('link_code')).toBe('abc');
+  expect(window.location.hash).toBe('#other=1');
+  expect(takeHashParam('missing')).toBeNull();
+  expect(window.location.hash).toBe('#other=1');
 });

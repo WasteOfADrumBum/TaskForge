@@ -84,7 +84,7 @@ Read-only smoke evidence on 2026-10-06 at 11:50 UTC: the initial `/ready` respon
 
 Both are off until the owner registers TaskForge with each provider and sets the Render API service's environment. Each provider works on its own.
 
-1. Google: in Google Cloud Console → APIs & Services → Credentials, create an OAuth client ID of type Web application. Add the authorized redirect URI `https://taskforge-api-rp2m.onrender.com/api/auth/oauth/google/callback`. The consent screen needs only the `openid`, `email` and `profile` scopes (no Google review). Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+1. Google: in Google Cloud Console → APIs & Services → Credentials, create an OAuth client ID of type Web application. Add the authorized redirect URI `https://taskforge-api-rp2m.onrender.com/api/auth/oauth/google/callback`. The consent screen needs only the `openid`, `email` and `profile` scopes (no Google review). Set its publishing status to In production; while it is Testing, only listed test users can sign in. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 2. GitHub: in GitHub → Settings → Developer settings → OAuth Apps, register a new app with homepage `https://task.onesmall.company` and callback URL `https://taskforge-api-rp2m.onrender.com/api/auth/oauth/github/callback`. Generate a client secret. Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
 3. On Render, also set `OAUTH_CALLBACK_BASE=https://taskforge-api-rp2m.onrender.com` and `APP_URL=https://task.onesmall.company`, then save (Render redeploys).
 4. Check: the sign-in page shows "Continue with Google" or "Continue with GitHub" once its provider is on.

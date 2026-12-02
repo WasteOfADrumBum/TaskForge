@@ -8,6 +8,7 @@ import {
 } from '../../controllers/authController';
 import {
   callback,
+  completeLink,
   exchange,
   listIdentities,
   listProviders,
@@ -29,9 +30,10 @@ router.post('/reset-password', ...limits.resetPassword, resetPassword);
 
 // Google and GitHub sign-in on our own server (KAN-84); off until their client IDs are set.
 router.get('/providers', listProviders);
-router.get('/oauth/:provider/start', ...limits.oauth, start);
+router.get('/oauth/:provider/start', ...limits.oauthStart, start);
 router.get('/oauth/:provider/callback', ...limits.oauth, callback);
 router.post('/oauth/exchange', ...limits.oauth, exchange);
+router.post('/oauth/link/complete', ...limits.oauth, requireAuth, completeLink);
 router.post('/oauth/:provider/link', ...limits.oauth, requireAuth, startLink);
 router.get('/identities', requireAuth, listIdentities);
 router.delete('/identities/:provider', ...limits.oauth, requireAuth, removeIdentity);

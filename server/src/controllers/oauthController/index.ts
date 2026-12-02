@@ -8,6 +8,7 @@ import {
   enabledProviders,
   fetchIdentity,
   isOAuthProvider,
+  isBindingShape,
   issueTicket,
   linkIdentity,
   newFlow,
@@ -46,16 +47,23 @@ export const start = async (req: Request, res: Response) => {
   const config = readOAuthConfig();
   const provider = req.params.provider;
   if (!config) return res.status(404).json({ message: 'Sign-in with this provider is off' });
+  const linking = req.query.link !== undefined;
+  const failTo = linking ? 'settings' : 'login';
   if (!isOAuthProvider(provider) || !config.clients[provider]) {
-    return backToApp(res, `${config.appUrl}/login#oauth_error=provider-disabled`);
+    return backToApp(res, `${config.appUrl}/${failTo}#oauth_error=provider-disabled`);
+  }
+  // The app's tab sends the hash of a nonce it keeps; the finished flow only works in that tab.
+  const binding = req.query.b;
+  if (!isBindingShape(binding)) {
+    return backToApp(res, `${config.appUrl}/${failTo}#oauth_error=invalid-state`);
   }
   let userId: string | undefined;
-  if (req.query.link !== undefined) {
+  if (linking) {
     // A link ticket comes from POST /:provider/link, which the signed-in user called.
-    userId = (await consumeTicket(req.query.link, 'link')) ?? undefined;
+    userId = (await consumeTicket(req.query.link, 'link'))?.userId;
     if (!userId) return backToApp(res, `${config.appUrl}/settings#oauth_error=invalid-state`);
   }
-  const flow = newFlow(provider, userId ? 'link' : 'signin', userId);
+  const flow = newFlow(provider, userId ? 'link' : 'signin', binding, userId);
   res.append(
     'Set-Cookie',
     stateCookieHeader(sealState(flow), STATE_TTL_SECONDS, secureCookie(config)),
@@ -82,11 +90,16 @@ export const callback = async (req: Request, res: Response) => {
   try {
     const identity = await fetchIdentity(config, flow, code);
     if (flow.mode === 'link' && flow.userId) {
-      await linkIdentity(flow.userId, identity);
-      return backToApp(res, `${config.appUrl}/settings#oauth=linked-${flow.provider}`);
+      // Nothing is linked yet: the signed-in app in the tab that started this confirms it, so a
+      // connect link sent to someone else cannot attach their account to the sender's.
+      const ticket = await issueTicket(flow.userId, 'pending-link', {
+        binding: flow.binding,
+        identity,
+      });
+      return backToApp(res, `${config.appUrl}/settings#link_code=${ticket}`);
     }
     const user = await resolveSignIn(identity);
-    const ticket = await issueTicket(String(user._id), 'session');
+    const ticket = await issueTicket(String(user._id), 'session', { binding: flow.binding });
     return backToApp(res, `${config.appUrl}/oauth/callback#code=${ticket}`);
   } catch (caught) {
     if (caught instanceof OAuthError) return fail(caught.code);
@@ -99,12 +112,12 @@ export const callback = async (req: Request, res: Response) => {
 export const exchange = async (req: Request, res: Response) => {
   res.set('Cache-Control', 'no-store');
   const body: unknown = req.body;
-  const code =
+  const { code, nonce } =
     body && typeof body === 'object' && !Array.isArray(body)
-      ? (body as Record<string, unknown>).code
-      : undefined;
+      ? (body as Record<string, unknown>)
+      : ({} as Record<string, unknown>);
   try {
-    const userId = await consumeTicket(code, 'session');
+    const userId = (await consumeTicket(code, 'session', { nonce }))?.userId;
     if (!userId) return res.status(400).json({ message: 'This sign-in link expired. Try again.' });
     const user = await User.findById(userId).select('tokenVersion');
     if (!user) return res.status(400).json({ message: 'This sign-in link expired. Try again.' });
@@ -130,6 +143,35 @@ export const startLink = async (req: Request, res: Response) => {
       url: `${config.callbackBase}/api/auth/oauth/${provider}/start?link=${ticket}`,
     });
   } catch {
+    return res.status(500).json({ message: 'Server error' });
+  }
+};
+
+// The signed-in app confirms a finished connect flow from its own tab (bound by its nonce) and
+// for its own account.
+export const completeLink = async (req: Request, res: Response) => {
+  res.set('Cache-Control', 'no-store');
+  const body: unknown = req.body;
+  const { code, nonce } =
+    body && typeof body === 'object' && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : ({} as Record<string, unknown>);
+  try {
+    const ticket = await consumeTicket(code, 'pending-link', {
+      nonce,
+      userId: String(req.userId),
+    });
+    if (!ticket?.identity) {
+      return res
+        .status(400)
+        .json({ code: 'session-mismatch', message: 'This connect link expired. Try again.' });
+    }
+    await linkIdentity(ticket.userId, ticket.identity);
+    return res.json({ provider: ticket.identity.provider, message: 'Connected' });
+  } catch (caught) {
+    if (caught instanceof OAuthError) {
+      return res.status(409).json({ code: caught.code, message: caught.code });
+    }
     return res.status(500).json({ message: 'Server error' });
   }
 };

@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@onesmall/ui';
 import {
   OAUTH_PROVIDER_NAMES,
+  completeOAuthLink,
   describeOAuthError,
   getSignInMethods,
   removeSignInMethod,
   startOAuthLink,
   takeHashParam,
+  takeOAuthNonce,
   type OAuthProvider,
   type SignInMethods as Methods,
 } from '../../api/oauth';
@@ -14,43 +16,74 @@ import { useAppSelector } from '../../redux/hooks/typedHooks';
 import { SessionExpiredError } from '../../utils/session';
 
 const PROVIDERS = Object.keys(OAUTH_PROVIDER_NAMES) as OAuthProvider[];
+const CODE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
-// The return from connecting a provider lands on /settings with #oauth=linked-<provider> or
-// #oauth_error=<code>. Read either once and clear it from the address bar.
+// The return from a connect flow lands on /settings with #link_code=<one-time code> (to confirm
+// here, from this tab) or #oauth_error=<code>. Read either once and clear it from the address bar.
 const readReturn = () => {
-  const linked = takeHashParam('oauth');
-  if (linked?.startsWith('linked-')) {
-    const provider = linked.slice(7) as OAuthProvider;
-    if (provider in OAUTH_PROVIDER_NAMES)
-      return { ok: `${OAUTH_PROVIDER_NAMES[provider]} connected.` };
-  }
+  const code = takeHashParam('link_code');
   const error = describeOAuthError(takeHashParam('oauth_error'));
-  return error ? { error } : {};
+  return {
+    linkCode: code && CODE_PATTERN.test(code) ? code : null,
+    nonce: code ? takeOAuthNonce() : null,
+    error,
+  };
 };
 
 // Settings › Sign-in methods (KAN-84): connect or disconnect Google and GitHub. Hidden until the
-// owner turns at least one provider on.
+// owner turns at least one provider on, unless the account already has one connected.
 const SignInMethods = () => {
   const token = useAppSelector((state) => state.auth.token);
+  const [initial] = useState(readReturn);
   const [methods, setMethods] = useState<Methods | null>(null);
-  const [{ ok: initialOk, error: initialError }] = useState(readReturn);
-  const [status, setStatus] = useState(initialOk ?? '');
-  const [error, setError] = useState<string | null>(initialError ?? null);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<OAuthProvider | null>(null);
+  // One confirmation per return, shared if the effect runs again (React strict mode).
+  const completion = useRef<Promise<{ message: string; failure: string | null }> | null>(null);
+  const noteId = useId();
 
   useEffect(() => {
     if (!token) return;
     const controller = new AbortController();
-    getSignInMethods(token, controller.signal)
-      .then(setMethods)
-      .catch((caught: unknown) => {
-        if (controller.signal.aborted || caught instanceof SessionExpiredError) return;
-        setError('Sign-in methods could not be loaded. Refresh to try again.');
-      });
+    const load = async () => {
+      // Finish a connect flow that came back to this tab before listing the methods.
+      if (!completion.current) {
+        completion.current = (async () => {
+          if (!initial.linkCode) return { message: '', failure: initial.error };
+          try {
+            const provider = await completeOAuthLink(token, initial.linkCode, initial.nonce ?? '');
+            return { message: `${OAUTH_PROVIDER_NAMES[provider]} connected.`, failure: null };
+          } catch (caught) {
+            if (caught instanceof SessionExpiredError) throw caught;
+            return {
+              message: '',
+              failure: caught instanceof Error ? caught.message : 'Unable to connect',
+            };
+          }
+        })();
+      }
+      const { message, failure } = await completion.current;
+      const loaded = await getSignInMethods(token, controller.signal);
+      setMethods(loaded);
+      // Set messages after the panel (and its live regions) is on the page, so they are read out.
+      window.setTimeout(() => {
+        if (controller.signal.aborted) return;
+        if (message) setStatus(message);
+        if (failure) setError(failure);
+      }, 50);
+    };
+    load().catch((caught: unknown) => {
+      if (controller.signal.aborted || caught instanceof SessionExpiredError) return;
+      setError('Sign-in methods could not be loaded. Refresh to try again.');
+    });
     return () => controller.abort();
-  }, [token]);
+  }, [token, initial]);
 
-  if (!methods || !PROVIDERS.some((provider) => methods.providers[provider])) {
+  const visible =
+    methods &&
+    (PROVIDERS.some((provider) => methods.providers[provider]) || methods.identities.length > 0);
+  if (!visible) {
     return error ? (
       <div className="tf-panel os-p-6">
         <h2 className="tf-h2 os-m-0">Sign-in methods</h2>
@@ -64,6 +97,7 @@ const SignInMethods = () => {
   const linked = (provider: OAuthProvider) =>
     methods.identities.find((identity) => identity.provider === provider);
   const methodCount = (methods.hasPassword ? 1 : 0) + methods.identities.length;
+  const onlyMethod = methodCount <= 1 && methods.identities.length === 1;
 
   const connect = async (provider: OAuthProvider) => {
     if (!token) return;
@@ -111,7 +145,6 @@ const SignInMethods = () => {
           (provider) => {
             const identity = linked(provider);
             const name = OAUTH_PROVIDER_NAMES[provider];
-            const last = identity && methodCount <= 1;
             return (
               <li
                 key={provider}
@@ -130,8 +163,9 @@ const SignInMethods = () => {
                     variant="outline"
                     onClick={() => void disconnect(provider)}
                     loading={busy === provider}
-                    disabled={Boolean(last) || busy !== null}
+                    disabled={onlyMethod || busy !== null}
                     aria-label={`Disconnect ${name}`}
+                    aria-describedby={onlyMethod ? noteId : undefined}
                   >
                     Disconnect
                   </Button>
@@ -151,8 +185,8 @@ const SignInMethods = () => {
           },
         )}
       </ul>
-      {methodCount <= 1 && methods.identities.length === 1 && (
-        <p className="os-text-muted os-text-sm os-mt-3 os-mb-0">
+      {onlyMethod && (
+        <p id={noteId} className="os-text-muted os-text-sm os-mt-3 os-mb-0">
           This is your only way to sign in, so it can’t be disconnected. To set a password, sign out
           and use “Forgot password?” with this email.
         </p>
@@ -160,11 +194,9 @@ const SignInMethods = () => {
       <p role="status" aria-live="polite" className="os-mt-3 os-mb-0">
         {status}
       </p>
-      {error && (
-        <p role="alert" className="os-text-danger os-mt-2 os-mb-0">
-          {error}
-        </p>
-      )}
+      <p role="alert" className="os-text-danger os-mt-2 os-mb-0">
+        {error}
+      </p>
     </div>
   );
 };

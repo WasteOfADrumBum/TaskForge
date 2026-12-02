@@ -1,6 +1,12 @@
 jest.mock('../../models/userModel', () => ({
   OAUTH_PROVIDERS: ['google', 'github'],
-  User: { findOne: jest.fn(), findById: jest.fn(), create: jest.fn() },
+  User: {
+    findOne: jest.fn(),
+    findById: jest.fn(),
+    create: jest.fn(),
+    updateOne: jest.fn(),
+    collection: { createIndex: jest.fn(async () => 'ok') },
+  },
 }));
 jest.mock('../../models/oauthTicketModel', () => ({
   OAuthTicket: { create: jest.fn(), findOneAndDelete: jest.fn() },
@@ -15,6 +21,7 @@ import {
   consumeTicket,
   enabledProviders,
   fetchIdentity,
+  hashNonce,
   hashTicket,
   issueTicket,
   linkIdentity,
@@ -82,7 +89,13 @@ describe('oauthService config', () => {
 describe('oauthService state cookie', () => {
   it('round-trips a signed flow and rejects tampering, expiry and malformed values', () => {
     const now = Date.parse('2026-12-02T12:00:00Z');
-    const flow = newFlow('github', 'link', 'u1', now);
+    const flow = newFlow(
+      'github',
+      'link',
+      'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB',
+      'u1',
+      now,
+    );
     const sealed = sealState(flow);
     expect(openState(sealed, now)).toEqual(flow);
     const [payload, signature] = sealed.split('.');
@@ -95,6 +108,8 @@ describe('oauthService state cookie', () => {
     expect(openState('x'.repeat(3000), now)).toBeNull();
     const noUser = sealState({ ...flow, userId: undefined });
     expect(openState(noUser, now)).toBeNull();
+    const unbound = sealState({ ...flow, binding: 'short' });
+    expect(openState(unbound, now)).toBeNull();
   });
 
   it('builds an HttpOnly, SameSite=Lax cookie scoped to the OAuth path and reads it back', () => {
@@ -109,7 +124,7 @@ describe('oauthService state cookie', () => {
 
 describe('oauthService authorize URL', () => {
   it('sends state and an S256 PKCE challenge to the exact registered callback', () => {
-    const flow = newFlow('google', 'signin');
+    const flow = newFlow('google', 'signin', 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB');
     const url = new URL(authorizeUrl(config, flow));
     expect(url.origin + url.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
     expect(url.searchParams.get('client_id')).toBe('google-client-id.apps');
@@ -122,13 +137,20 @@ describe('oauthService authorize URL', () => {
     );
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
     expect(url.toString()).not.toContain('google-secret');
-    expect(new URL(authorizeUrl(config, newFlow('github', 'signin'))).hostname).toBe('github.com');
+    expect(
+      new URL(
+        authorizeUrl(
+          config,
+          newFlow('github', 'signin', 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB'),
+        ),
+      ).hostname,
+    ).toBe('github.com');
   });
 });
 
 describe('oauthService identity', () => {
   it('reads a verified Google account and sends the PKCE verifier with the code', async () => {
-    const flow = newFlow('google', 'signin');
+    const flow = newFlow('google', 'signin', 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB');
     const fetchFn = jest
       .fn()
       .mockResolvedValueOnce(json({ access_token: 'at' }))
@@ -137,6 +159,7 @@ describe('oauthService identity', () => {
       provider: 'google',
       subject: '123',
       email: 'pat@example.com',
+      emailAuthoritative: false,
     });
     const body = new URLSearchParams(fetchFn.mock.calls[0][1].body);
     expect(body.get('code_verifier')).toBe(flow.verifier);
@@ -144,8 +167,26 @@ describe('oauthService identity', () => {
     expect(fetchFn.mock.calls[1][1].headers.authorization).toBe('Bearer at');
   });
 
+  it('trusts the email for joining accounts only on Gmail or a matching Workspace domain', async () => {
+    const flow = newFlow('google', 'signin', 'B'.repeat(43));
+    const read = async (info: Record<string, unknown>) =>
+      fetchIdentity(
+        config,
+        flow,
+        'c',
+        jest
+          .fn()
+          .mockResolvedValueOnce(json({ access_token: 'at' }))
+          .mockResolvedValueOnce(json({ sub: '1', email_verified: true, ...info })),
+      );
+    expect((await read({ email: 'pat@gmail.com' })).emailAuthoritative).toBe(true);
+    expect((await read({ email: 'pat@corp.com', hd: 'corp.com' })).emailAuthoritative).toBe(true);
+    expect((await read({ email: 'pat@corp.com', hd: 'other.com' })).emailAuthoritative).toBe(false);
+    expect((await read({ email: 'pat@corp.com' })).emailAuthoritative).toBe(false);
+  });
+
   it('refuses an unverified Google email and maps provider failures to one code', async () => {
-    const flow = newFlow('google', 'signin');
+    const flow = newFlow('google', 'signin', 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB');
     const unverified = jest
       .fn()
       .mockResolvedValueOnce(json({ access_token: 'at' }))
@@ -164,7 +205,7 @@ describe('oauthService identity', () => {
   });
 
   it('uses the primary verified GitHub email and the numeric account id', async () => {
-    const flow = newFlow('github', 'signin');
+    const flow = newFlow('github', 'signin', 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB');
     const fetchFn = jest
       .fn()
       .mockResolvedValueOnce(json({ access_token: 'gt' }))
@@ -191,64 +232,122 @@ describe('oauthService identity', () => {
 
 describe('oauthService accounts', () => {
   beforeEach(() => jest.clearAllMocks());
-  const identity = { provider: 'google' as const, subject: 's1', email: 'pat@example.com' };
+  const identity = {
+    provider: 'google' as const,
+    subject: 's1',
+    email: 'pat@example.com',
+    emailAuthoritative: true,
+  };
+  const stored = { provider: 'google', subject: 's1', email: 'pat@example.com' };
   const now = new Date('2026-12-02T12:00:00Z');
+  const pushed = (modifiedCount: number) =>
+    jest.mocked(User.updateOne).mockResolvedValueOnce({ modifiedCount } as never);
 
-  it('signs in the account already linked to this outside account', async () => {
+  it('ensures the unique identity index, then signs in the account already linked', async () => {
     const known = userDoc({});
     jest.mocked(User.findOne).mockResolvedValueOnce(known as never);
     await expect(resolveSignIn(identity, now)).resolves.toBe(known);
+    expect(User.collection.createIndex).toHaveBeenCalledWith(
+      { 'identities.provider': 1, 'identities.subject': 1 },
+      expect.objectContaining({ unique: true }),
+    );
     expect(User.findOne).toHaveBeenCalledWith({
       identities: { $elemMatch: { provider: 'google', subject: 's1' } },
     });
   });
 
-  it('links a verified account with the same email but never an unverified one', async () => {
+  it('joins a verified account by email only when the provider controls the email domain', async () => {
     const verified = userDoc({ emailVerified: true });
     jest
       .mocked(User.findOne)
       .mockResolvedValueOnce(null)
       .mockResolvedValueOnce(verified as never);
-    await resolveSignIn(identity, now);
-    expect(verified.identities).toEqual([{ ...identity, linkedAt: now }]);
-    expect(verified.save).toHaveBeenCalled();
+    pushed(1);
+    await expect(resolveSignIn(identity, now)).resolves.toBe(verified);
+    expect(User.updateOne).toHaveBeenCalledWith(
+      { _id: 'u1', 'identities.provider': { $ne: 'google' } },
+      { $push: { identities: { ...stored, linkedAt: now } } },
+    );
 
-    const unverified = userDoc({ emailVerified: false, password: 'hash' });
     jest
       .mocked(User.findOne)
       .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce(unverified as never);
-    await expect(resolveSignIn(identity, now)).rejects.toMatchObject({ code: 'email-in-use' });
-    expect(unverified.save).not.toHaveBeenCalled();
+      .mockResolvedValueOnce(userDoc({ emailVerified: true }) as never);
+    await expect(
+      resolveSignIn({ ...identity, emailAuthoritative: false }, now),
+    ).rejects.toMatchObject({ code: 'connect-in-settings' });
   });
 
-  it('creates a verified, password-less account for a new email', async () => {
+  it('never joins an unverified account, or one that already has this provider', async () => {
+    jest
+      .mocked(User.findOne)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(userDoc({ emailVerified: false, password: 'hash' }) as never);
+    await expect(resolveSignIn(identity, now)).rejects.toMatchObject({ code: 'email-in-use' });
+    jest
+      .mocked(User.findOne)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(
+        userDoc({ emailVerified: true, identities: [{ provider: 'google' }] }) as never,
+      );
+    await expect(resolveSignIn(identity, now)).rejects.toMatchObject({
+      code: 'provider-already-linked',
+    });
+    expect(User.updateOne).not.toHaveBeenCalled();
+  });
+
+  it('creates a verified, password-less account and recovers from a first-sign-in race', async () => {
     jest.mocked(User.findOne).mockResolvedValue(null);
     jest.mocked(User.create).mockResolvedValueOnce({ _id: 'new' } as never);
     await resolveSignIn(identity, now);
     expect(User.create).toHaveBeenCalledWith({
       email: 'pat@example.com',
       emailVerified: true,
-      identities: [{ ...identity, linkedAt: now }],
+      identities: [{ ...stored, linkedAt: now }],
     });
+    const raced = userDoc({ _id: 'other-tab' });
+    jest
+      .mocked(User.create)
+      .mockRejectedValueOnce(Object.assign(new Error('dup'), { code: 11000 }));
+    jest
+      .mocked(User.findOne)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(raced as never);
+    await expect(resolveSignIn(identity, now)).resolves.toBe(raced);
+    jest.mocked(User.findOne).mockReset().mockResolvedValue(null);
     jest
       .mocked(User.create)
       .mockRejectedValueOnce(Object.assign(new Error('dup'), { code: 11000 }));
     await expect(resolveSignIn(identity, now)).rejects.toMatchObject({ code: 'email-in-use' });
   });
 
-  it('connects an outside account to the signed-in user unless someone else has it', async () => {
+  it('connects an outside account to the user unless someone else has it', async () => {
     jest.mocked(User.findOne).mockResolvedValueOnce(userDoc({ _id: 'other' }) as never);
     await expect(linkIdentity('u1', identity, now)).rejects.toMatchObject({
       code: 'identity-in-use',
     });
-    const me = userDoc({});
+    const select = (value: unknown) => ({ select: jest.fn().mockResolvedValue(value) }) as never;
     jest.mocked(User.findOne).mockResolvedValueOnce(null);
-    jest.mocked(User.findById).mockResolvedValueOnce(me as never);
-    await linkIdentity('u1', identity, now);
-    expect(me.identities).toEqual([{ ...identity, linkedAt: now }]);
+    jest.mocked(User.findById).mockReturnValueOnce(select({ _id: 'u1' }));
+    pushed(1);
+    await expect(linkIdentity('u1', identity, now)).resolves.toBeUndefined();
     jest.mocked(User.findOne).mockResolvedValueOnce(null);
-    jest.mocked(User.findById).mockResolvedValueOnce(null);
+    jest.mocked(User.findById).mockReturnValueOnce(select({ _id: 'u1' }));
+    pushed(0);
+    await expect(linkIdentity('u1', identity, now)).rejects.toMatchObject({
+      code: 'provider-already-linked',
+    });
+    jest.mocked(User.findOne).mockResolvedValueOnce(null);
+    jest.mocked(User.findById).mockReturnValueOnce(select({ _id: 'u1' }));
+    jest
+      .mocked(User.updateOne)
+      .mockRejectedValueOnce(Object.assign(new Error('dup'), { code: 11000 }));
+    await expect(linkIdentity('u1', identity, now)).rejects.toMatchObject({
+      code: 'identity-in-use',
+    });
+    jest.mocked(User.findOne).mockResolvedValueOnce(null);
+    jest.mocked(User.findById).mockReturnValueOnce(select(null));
     await expect(linkIdentity('gone', identity, now)).rejects.toMatchObject({
       code: 'account-missing',
     });
@@ -269,28 +368,54 @@ describe('oauthService accounts', () => {
 
 describe('oauthService tickets', () => {
   beforeEach(() => jest.clearAllMocks());
+  const nonce = 'N'.repeat(43);
 
-  it('stores only a hash of a short-lived ticket and redeems it once by kind', async () => {
+  it('stores only a hash of a short-lived, browser-bound ticket and redeems it once', async () => {
     const now = Date.parse('2026-12-02T12:00:00Z');
-    const ticket = await issueTicket('u1', 'session', now);
+    const ticket = await issueTicket('u1', 'session', { binding: hashNonce(nonce) }, now);
     expect(ticket).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(OAuthTicket.create).toHaveBeenCalledWith({
       tokenHash: hashTicket(ticket),
       user: 'u1',
       kind: 'session',
+      binding: hashNonce(nonce),
       expiresAt: new Date(now + 2 * 60_000),
     });
     expect(JSON.stringify(jest.mocked(OAuthTicket.create).mock.calls)).not.toContain(ticket);
 
     jest.mocked(OAuthTicket.findOneAndDelete).mockResolvedValueOnce({ user: 'u1' } as never);
     const at = new Date(now);
-    await expect(consumeTicket(ticket, 'session', at)).resolves.toBe('u1');
+    await expect(consumeTicket(ticket, 'session', { nonce }, at)).resolves.toEqual({
+      userId: 'u1',
+    });
     expect(OAuthTicket.findOneAndDelete).toHaveBeenCalledWith({
       tokenHash: hashTicket(ticket),
       kind: 'session',
       expiresAt: { $gt: at },
+      binding: hashNonce(nonce),
     });
-    await expect(consumeTicket({ $ne: 1 }, 'session')).resolves.toBeNull();
+    // No nonce, or a malformed ticket, never reaches the database.
+    await expect(consumeTicket(ticket, 'session')).resolves.toBeNull();
+    await expect(consumeTicket({ $ne: 1 }, 'session', { nonce })).resolves.toBeNull();
     expect(OAuthTicket.findOneAndDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it('carries a pending link for the same user and returns its identity', async () => {
+    const identity = { provider: 'github' as const, subject: '42', email: 'pat@example.com' };
+    await issueTicket('u1', 'pending-link', { binding: hashNonce(nonce), identity });
+    expect(jest.mocked(OAuthTicket.create).mock.calls[0][0]).toMatchObject({
+      kind: 'pending-link',
+      identity,
+    });
+    jest
+      .mocked(OAuthTicket.findOneAndDelete)
+      .mockResolvedValueOnce({ user: 'u1', identity } as never);
+    await expect(
+      consumeTicket('T'.repeat(43), 'pending-link', { nonce, userId: 'u1' }),
+    ).resolves.toEqual({ userId: 'u1', identity });
+    expect(jest.mocked(OAuthTicket.findOneAndDelete).mock.calls[0][0]).toMatchObject({
+      user: 'u1',
+      binding: hashNonce(nonce),
+    });
   });
 });
