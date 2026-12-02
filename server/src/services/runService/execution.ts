@@ -24,7 +24,13 @@ import {
   type ResearchReport,
 } from '../researchService';
 import { executeTriage, formatTriageOutput, type TriageRecommendation } from '../triageService';
-import { AIProviderError, resolveConfiguredProvider, type AIProvider } from '../../ai/provider';
+import {
+  AIProviderError,
+  resolveConfiguredProvider,
+  resolveHostedProvider,
+  type AIProvider,
+} from '../../ai/provider';
+import { isGeminiKeyShape } from '../../ai/gemini';
 import { authorizeRunDraft } from '../permissionService';
 import { recordRunDenial, AuditUnavailableError } from '../auditService';
 import { claimRun, completeRun, failRun, getOwnedRun, RunAuthorityError } from './index';
@@ -32,35 +38,71 @@ import { ContextUnavailableError, type RunContextSnapshot } from '../contextServ
 
 export class RunExecutionError extends Error {
   constructor(
-    public readonly status: 400 | 403 | 404 | 409 | 503,
+    public readonly status: 400 | 403 | 404 | 409 | 429 | 503,
     message: string,
   ) {
     super(message);
   }
 }
-type Mode = 'demo' | 'local';
+type Mode = 'demo' | 'local' | 'hosted';
+// Runs through the site's own free-tier key are capped per owner so one account cannot use up
+// the shared quota. A visitor's own key is not capped here; their provider enforces its limits.
+export const HOSTED_SITE_RUNS_PER_HOUR = 10;
+const HOUR_MS = 60 * 60 * 1000;
+export interface ExecuteOptions {
+  // A visitor's own provider key for this one hosted run. Never stored, logged or audited.
+  providerKey?: unknown;
+}
 export const createRunExecutor = (
-  options: { providerForMode?: (mode: Mode) => AIProvider; timeoutMs?: number } = {},
+  options: {
+    providerForMode?: (mode: Mode, providerKey?: string) => AIProvider;
+    timeoutMs?: number;
+    now?: () => number;
+  } = {},
 ) => {
+  const now = options.now ?? Date.now;
+  const hostedSiteRuns = new Map<string, number[]>();
+  const takeHostedSiteRun = (owner: string) => {
+    const cutoff = now() - HOUR_MS;
+    const recent = (hostedSiteRuns.get(owner.toLowerCase()) ?? []).filter((at) => at > cutoff);
+    if (recent.length >= HOSTED_SITE_RUNS_PER_HOUR) {
+      hostedSiteRuns.set(owner.toLowerCase(), recent);
+      return false;
+    }
+    recent.push(now());
+    hostedSiteRuns.set(owner.toLowerCase(), recent);
+    return true;
+  };
   const timeoutMs = options.timeoutMs ?? 30000;
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 60000)
     throw new Error('Invalid run executor deadline');
   const providers = new Map<Mode, { configuration: string; provider: AIProvider }>();
-  const occupied = new Set<Mode>();
+  // Capacity slots: one per mode, and one per owner for runs on their own hosted key.
+  const occupied = new Set<string>();
   const active = new Map<
     string,
     { controller: AbortController; attemptId: string; version: number }
   >();
   const key = (owner: string, id: string) => owner.toLowerCase() + ':' + id.toLowerCase();
-  const providerFor = (mode: Mode) => {
+  const providerFor = (mode: Mode, providerKey?: string) => {
     if (mode === 'local' && process.env.NODE_ENV === 'production')
       throw new AIProviderError('DISABLED');
+    // A visitor's key builds a provider for this one call; it is never cached or kept.
+    if (mode === 'hosted' && providerKey !== undefined) {
+      const own = options.providerForMode
+        ? options.providerForMode(mode, providerKey)
+        : resolveHostedProvider(providerKey);
+      if (own.id !== 'gemini') throw new AIProviderError('DISABLED');
+      return own;
+    }
     const configuration = JSON.stringify([
       process.env.NODE_ENV,
       process.env.AI_PROVIDER,
       process.env.OLLAMA_BASE_URL,
       process.env.OLLAMA_MODEL,
       process.env.OLLAMA_EMBEDDING_MODEL,
+      process.env.GEMINI_API_KEY,
+      process.env.GEMINI_MODEL,
     ]);
     const existing = providers.get(mode);
     if (existing) {
@@ -71,10 +113,13 @@ export const createRunExecutor = (
     }
     const provider = options.providerForMode
       ? options.providerForMode(mode)
-      : resolveConfiguredProvider(mode === 'demo' ? { mode: 'demo' } : {});
+      : mode === 'hosted'
+        ? resolveHostedProvider()
+        : resolveConfiguredProvider(mode === 'demo' ? { mode: 'demo' } : {});
     if (
       (mode === 'demo' && provider.id !== 'demo') ||
-      (mode === 'local' && provider.id !== 'ollama')
+      (mode === 'local' && provider.id !== 'ollama') ||
+      (mode === 'hosted' && provider.id !== 'gemini')
     )
       throw new AIProviderError('DISABLED');
     providers.set(mode, { configuration, provider });
@@ -99,6 +144,7 @@ export const createRunExecutor = (
     includeProject: unknown = false,
     workflow: unknown = 'draft',
     researchSources: unknown = undefined,
+    executeOptions: ExecuteOptions = {},
   ) => {
     if (
       workflow !== 'draft' &&
@@ -129,8 +175,26 @@ export const createRunExecutor = (
         allowed.reason === 'run-not-found' ? 404 : 403,
         allowed.reason === 'run-not-found' ? 'Run not found' : 'Run draft permission denied',
       );
-    if (mode !== 'demo' && mode !== 'local')
-      return deny(owner, id, 'invalid-mode', 400, 'Explicit demo or local mode is required');
+    if (mode !== 'demo' && mode !== 'local' && mode !== 'hosted')
+      return deny(
+        owner,
+        id,
+        'invalid-mode',
+        400,
+        'Explicit demo, local or hosted mode is required',
+      );
+    const { providerKey } = executeOptions;
+    if (providerKey !== undefined && (mode !== 'hosted' || !isGeminiKeyShape(providerKey)))
+      return deny(
+        owner,
+        id,
+        'invalid-mode',
+        400,
+        mode === 'hosted'
+          ? 'The provider key is not in a recognized format'
+          : 'A provider key is used only in hosted mode',
+      );
+    const slot = mode === 'hosted' && providerKey !== undefined ? 'hosted:' + owner : mode;
     if (
       workflow === 'knowledge' &&
       (mode !== 'local' || !validKnowledgeQuestion(allowed.run.input))
@@ -150,10 +214,10 @@ export const createRunExecutor = (
         409,
         'Run is not queued; execution is never replayed',
       );
-    if (occupied.has(mode))
+    if (occupied.has(slot))
       return deny(owner, id, 'capacity-unavailable', 409, 'Run execution capacity is busy');
     if (signal?.aborted) throw new RunExecutionError(409, 'Run request was interrupted');
-    occupied.add(mode);
+    occupied.add(slot);
     let running: Awaited<ReturnType<typeof claimRun>> = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let interrupted: Promise<unknown> | undefined;
@@ -174,7 +238,7 @@ export const createRunExecutor = (
     try {
       let provider: AIProvider;
       try {
-        provider = providerFor(mode);
+        provider = providerFor(mode, providerKey as string | undefined);
         if (
           (workflow !== 'draft' && !provider.capabilities.structuredOutput) ||
           (workflow === 'knowledge' && !provider.capabilities.embeddings)
@@ -190,6 +254,16 @@ export const createRunExecutor = (
         );
       }
       if (signal?.aborted) throw new RunExecutionError(409, 'Run request was interrupted');
+      if (mode === 'hosted' && providerKey === undefined && !takeHostedSiteRun(owner))
+        return await deny(
+          owner,
+          id,
+          'capacity-unavailable',
+          429,
+          'The free hosted model is limited to ' +
+            HOSTED_SITE_RUNS_PER_HOUR +
+            ' runs per hour per account. Use your own key or simulation.',
+        );
       running = await claimRun(
         owner,
         id,
@@ -358,7 +432,7 @@ export const createRunExecutor = (
       if (
         typeof result.value !== 'string' ||
         !result.value.trim() ||
-        result.provider !== (mode === 'demo' ? 'demo' : 'ollama') ||
+        result.provider !== (mode === 'demo' ? 'demo' : mode === 'hosted' ? 'gemini' : 'ollama') ||
         result.simulation !== (mode === 'demo')
       )
         throw new AIProviderError('INVALID_OUTPUT');
@@ -458,7 +532,7 @@ export const createRunExecutor = (
       clearTimeout(timer);
       signal?.removeEventListener('abort', interrupt);
       if (active.get(key(owner, id))?.controller === controller) active.delete(key(owner, id));
-      occupied.delete(mode);
+      occupied.delete(slot);
     }
   };
   const cancel = async (owner: string, id: string) => {

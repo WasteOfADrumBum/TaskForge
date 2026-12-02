@@ -170,20 +170,22 @@ npm --workspace server run seed:demo   # needs MONGO_URI, DEMO_EMAIL, DEMO_PASSW
 
 **Server** (`server/.env`, see [`.env.example`](server/.env.example)):
 
-| Variable          | Required   | Purpose                                                                                      |
-| ----------------- | ---------- | -------------------------------------------------------------------------------------------- |
-| `MONGO_URI`       | Yes        | MongoDB connection string                                                                    |
-| `JWT_SECRET`      | Yes        | Secret used to sign and verify JWTs                                                          |
-| `PORT`            | No         | API port (default `5000`)                                                                    |
-| `CLIENT_ORIGIN`   | No         | Comma-separated CORS allowlist (default `http://localhost:5173`)                             |
-| `AI_PROVIDER`     | No         | Server provider selection; production stays disabled; simulation requires explicit selection |
-| `OLLAMA_MODEL`    | Local only | Installed local model name; no automatic pull or hosted fallback                             |
-| `OLLAMA_BASE_URL` | Local only | Loopback model service (default `http://127.0.0.1:11434`)                                    |
-| `APP_URL`         | No         | Public site address used in reset links (https); reset email is off without it               |
-| `EMAIL_FROM`      | No         | Sender for reset email, e.g. `TaskForge <no-reply@example.com>`                              |
-| `RESEND_API_KEY`  | No         | Resend API key for reset email; reset email is off without it                                |
-| `DEMO_EMAIL`      | Seed only  | Demo account email for `seed:demo`                                                           |
-| `DEMO_PASSWORD`   | Seed only  | Demo account password for `seed:demo`                                                        |
+| Variable          | Required   | Purpose                                                                                            |
+| ----------------- | ---------- | -------------------------------------------------------------------------------------------------- |
+| `MONGO_URI`       | Yes        | MongoDB connection string                                                                          |
+| `JWT_SECRET`      | Yes        | Secret used to sign and verify JWTs                                                                |
+| `PORT`            | No         | API port (default `5000`)                                                                          |
+| `CLIENT_ORIGIN`   | No         | Comma-separated CORS allowlist (default `http://localhost:5173`)                                   |
+| `AI_PROVIDER`     | No         | Server provider selection; production stays disabled; simulation requires explicit selection       |
+| `OLLAMA_MODEL`    | Local only | Installed local model name; no automatic pull or hosted fallback                                   |
+| `OLLAMA_BASE_URL` | Local only | Loopback model service (default `http://127.0.0.1:11434`)                                          |
+| `GEMINI_API_KEY`  | No         | Site key for free mode's hosted model (Google Gemini API free tier); hosted mode is off without it |
+| `GEMINI_MODEL`    | No         | Gemini model id for hosted runs (default `gemini-2.5-flash-lite`)                                  |
+| `APP_URL`         | No         | Public site address used in reset links (https); reset email is off without it                     |
+| `EMAIL_FROM`      | No         | Sender for reset email, e.g. `TaskForge <no-reply@example.com>`                                    |
+| `RESEND_API_KEY`  | No         | Resend API key for reset email; reset email is off without it                                      |
+| `DEMO_EMAIL`      | Seed only  | Demo account email for `seed:demo`                                                                 |
+| `DEMO_PASSWORD`   | Seed only  | Demo account password for `seed:demo`                                                              |
 
 **Client** (`client/.env`, see [`.env.example`](client/.env.example)):
 
@@ -194,11 +196,21 @@ npm --workspace server run seed:demo   # needs MONGO_URI, DEMO_EMAIL, DEMO_PASSW
 
 Never commit real `.env` files; `.env*` is git-ignored except the `.env.example` templates and the non-secret `client/.env.test`.
 
+## Free mode: hosted AI, your own key, and simulation
+
+Run drafts can use three modes, always chosen explicitly on the run page. None runs on its own, and every draft still waits for human approval.
+
+- **Simulation:** canned output from no model, labelled as simulation everywhere. It always works, so the AI features can be tried with nothing set up.
+- **Hosted model (free tier):** when the server has `GEMINI_API_KEY`, drafts run on Google's Gemini API free tier through the same permission, audit and approval checks as local runs. Each account gets 10 hosted runs an hour on the site's key, so one visitor can't use up the shared quota. Make the key in a Google Cloud project with no billing account, so usage can never be charged.
+- **Your own key:** anyone signed in can save their own Gemini key under **Settings → AI provider**. It stays only in that browser tab's `sessionStorage` and is removed on sign-out, session expiry or closing the tab. It goes to the API only in the `X-AI-Provider-Key` header of a hosted run, is used for that one call, and is never stored, logged or audited by the server. Runs on your own key don't count against the site's hourly limit.
+
+Hosted runs send the task's text, plus project notes if you include them, to Google. On Google's free tier, Google may use that content to improve its products, so don't run hosted drafts on private or confidential information. Grounded knowledge answers stay local-only because they need the pinned local embedding model. See [AI provider contract](docs/ai-provider.md#free-mode-kan-83).
+
 ## $0-extra-cost architecture
 
 TaskForge is designed to run with **no recurring infrastructure or API cost**. Every service is on a free tier (Vercel, Render, MongoDB Atlas, GitHub Actions), and the tradeoffs — such as Render cold starts — are accepted and designed around rather than paid away.
 
-The server provider contract supports chat and validated structured output with an explicit embeddings capability. Production execution defaults to disabled; canned simulation must be selected explicitly and is labelled as using no model. The local Ollama adapter supports explicitly configured developer inference; production stays disabled and no paid provider is implemented. KAN-18 adds server draft permissions and audit; KAN-19 adds exact-draft owner review; run execution controls remain later Phase 2 work. See [provider behavior](docs/ai-provider.md) and [Phase 2](docs/phases/phase-2-ai-workforce.md).
+The server provider contract supports chat and validated structured output with an explicit embeddings capability. Production execution defaults to disabled; canned simulation must be selected explicitly and is labelled as using no model. The local Ollama adapter supports explicitly configured developer inference; production stays disabled for it and no paid provider is implemented. [Free mode](#free-mode-hosted-ai-your-own-key-and-simulation) adds an opt-in hosted model on Google's free tier. KAN-18 adds server draft permissions and audit; KAN-19 adds exact-draft owner review; run execution controls remain later Phase 2 work. See [provider behavior](docs/ai-provider.md) and [Phase 2](docs/phases/phase-2-ai-workforce.md).
 
 ## Roadmap and status
 

@@ -34,7 +34,8 @@ const fixture = (
     simulation: true,
     label: 'Simulation: no model',
   }),
-  providerId: 'demo' | 'ollama' = 'demo',
+  providerId: 'demo' | 'ollama' | 'gemini' = 'demo',
+  executorOptions: { now?: () => number } = {},
 ) => {
   let state = initial();
   const authority = jest
@@ -108,7 +109,7 @@ const fixture = (
     embed: jest.fn(),
   };
   const resolve = jest.fn(() => provider);
-  const executor = createRunExecutor({ providerForMode: resolve });
+  const executor = createRunExecutor({ providerForMode: resolve, ...executorOptions });
   return {
     authority,
     denied,
@@ -119,6 +120,9 @@ const fixture = (
     resolve,
     executor,
     state: () => state,
+    reset: () => {
+      state = initial();
+    },
   };
 };
 it('commits an audited claim and rechecks authority before a draft-only call and persistence', async () => {
@@ -485,4 +489,108 @@ it('stores a separately reviewable Chief of Staff simulation proposal without ch
   expect(f.modelCall).not.toHaveBeenCalled();
   expect(f.complete).toHaveBeenCalledTimes(1);
   expect(f.claim.mock.calls[0][7]).toBe('chief-of-staff');
+});
+
+describe('hosted free-tier mode (KAN-83)', () => {
+  const hostedChat: AIProvider['chat'] = async () => ({
+    value: 'Hosted draft',
+    provider: 'gemini',
+    simulation: false,
+    label: 'Hosted model draft (Google Gemini API).',
+  });
+  const ownKey = 'test-provider-key-0123456789abcdef';
+
+  it('runs a hosted draft through the same audited claim and stores no key', async () => {
+    const f = fixture(hostedChat, 'gemini');
+    const result = await f.executor.execute(owner, id, 'hosted');
+    expect(result.status).toBe('awaiting-approval');
+    expect(result.result).toMatchObject({
+      text: 'Hosted draft',
+      provider: 'gemini',
+      simulation: false,
+    });
+    expect(f.resolve).toHaveBeenCalledWith('hosted');
+    expect(f.claim.mock.calls[0][5]).toBe('hosted');
+  });
+
+  it('builds a one-off provider from a visitor key and never persists or audits it', async () => {
+    const f = fixture(hostedChat, 'gemini');
+    const result = await f.executor.execute(
+      owner,
+      id,
+      'hosted',
+      undefined,
+      false,
+      'draft',
+      undefined,
+      { providerKey: ownKey },
+    );
+    expect(result.status).toBe('awaiting-approval');
+    expect(f.resolve).toHaveBeenCalledWith('hosted', ownKey);
+    const persisted = JSON.stringify([
+      f.claim.mock.calls,
+      f.complete.mock.calls,
+      f.denied.mock.calls,
+      f.state().toObject(),
+    ]);
+    expect(persisted).not.toContain(ownKey);
+  });
+
+  it('rejects a key outside hosted mode or in an unrecognized format before any claim', async () => {
+    const f = fixture(hostedChat, 'gemini');
+    await expect(
+      f.executor.execute(owner, id, 'demo', undefined, false, 'draft', undefined, {
+        providerKey: ownKey,
+      }),
+    ).rejects.toMatchObject({ status: 400, message: 'A provider key is used only in hosted mode' });
+    await expect(
+      f.executor.execute(owner, id, 'hosted', undefined, false, 'draft', undefined, {
+        providerKey: 'bad key with spaces',
+      }),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(f.claim).not.toHaveBeenCalled();
+    expect(f.resolve).not.toHaveBeenCalled();
+    expect(JSON.stringify(f.denied.mock.calls)).not.toContain(ownKey);
+  });
+
+  it('rejects hosted output that claims another provider', async () => {
+    const f = fixture(
+      async () => ({ value: 'x', provider: 'ollama', simulation: false, label: 'x' }),
+      'gemini',
+    );
+    await expect(f.executor.execute(owner, id, 'hosted')).rejects.toMatchObject({ status: 503 });
+    expect(f.complete).not.toHaveBeenCalled();
+  });
+
+  it('caps site-key hosted runs per owner per hour but not runs on a visitor key', async () => {
+    let clock = 1_000_000;
+    const f = fixture(hostedChat, 'gemini', { now: () => clock });
+    for (let run = 0; run < 10; run += 1) {
+      f.reset();
+      await expect(f.executor.execute(owner, id, 'hosted')).resolves.toMatchObject({
+        status: 'awaiting-approval',
+      });
+    }
+    f.reset();
+    await expect(f.executor.execute(owner, id, 'hosted')).rejects.toMatchObject({ status: 429 });
+    f.reset();
+    await expect(
+      f.executor.execute(owner, id, 'hosted', undefined, false, 'draft', undefined, {
+        providerKey: ownKey,
+      }),
+    ).resolves.toMatchObject({ status: 'awaiting-approval' });
+    clock += 60 * 60 * 1000 + 1;
+    f.reset();
+    await expect(f.executor.execute(owner, id, 'hosted')).resolves.toMatchObject({
+      status: 'awaiting-approval',
+    });
+  });
+
+  it('keeps grounded knowledge answers local-only', async () => {
+    const f = fixture(hostedChat, 'gemini');
+    await expect(
+      f.executor.execute(owner, id, 'hosted', undefined, false, 'knowledge'),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(f.claim).not.toHaveBeenCalled();
+  });
 });

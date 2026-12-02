@@ -4,6 +4,8 @@ All notable changes to TaskForge are recorded here.
 
 ## Unreleased
 
+- KAN-83: free mode. Run drafts gain an explicit hosted mode on Google's Gemini API free tier, using the site's `GEMINI_API_KEY` (10 runs per account per hour) or a visitor's own key from Settings → AI provider. That key is kept only in the browser tab, sent per run in `X-AI-Provider-Key`, and never stored, logged or audited by the server. The run page shows which modes are available, says when only labelled simulation is, and warns that Google's free tier may use submitted content. Grounded knowledge answers stay local-only.
+
 - KAN-82: completing a password reset signs out every session issued before it. Sign-in tokens carry the account's session version, a reset bumps it, and each authenticated request rejects an older token (the client already returns to sign-in on a 401). Tokens issued before this change keep working until the account's next reset or their 7-day expiry.
 
 - KAN-81: dependency audit refresh. npm no longer flags picomatch (GHSA-fc5q-39xc-vjpf) even though the tree still has 4.0.7, so the advisory was most likely withdrawn or narrowed rather than fixed; its audit exception is removed, `.github/audit-exceptions.json` is empty, and the gate fails closed if npm flags it again. Patched releases clear the new advisories: react-router and react-router-dom 7.18.7 (production, with its dependency set-cookie-parser 2.7.3), cross-spawn 7.1.2, minimatch 11.0.10 and glob 14.0.7 (build and test tools, plus @isaacs/nonrecursive-glob-match 1.1.0). Production and full audits report 0.

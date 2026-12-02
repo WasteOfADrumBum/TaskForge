@@ -103,6 +103,8 @@ it('passes only explicit mode and owner to safeguarded execution, with an owned 
     expect.any(AbortSignal),
     false,
     'draft',
+    undefined,
+    { providerKey: undefined },
   );
   expect(response.headers['cache-control']).toBe('no-store');
 });
@@ -145,6 +147,51 @@ it('passes only explicitly selected workflow alongside owned mode/context flags'
     expect.any(AbortSignal),
     true,
     'chief-of-staff',
+    undefined,
+    { providerKey: undefined },
   );
   expect(response.headers['cache-control']).toBe('no-store');
+});
+
+it('passes a visitor key from its header straight to execution and never echoes it', async () => {
+  const providerKey = 'test-provider-key-0123456789abcdef';
+  jest.mocked(runExecutor.execute).mockResolvedValueOnce({ _id: id } as never);
+  const ok = await request(app)
+    .post(`/api/runs/${id}/execute`)
+    .set(auth)
+    .set('X-AI-Provider-Key', providerKey)
+    .send({ mode: 'hosted' });
+  expect(ok.status).toBe(200);
+  expect(runExecutor.execute).toHaveBeenLastCalledWith(
+    owner,
+    id,
+    'hosted',
+    expect.any(AbortSignal),
+    false,
+    'draft',
+    undefined,
+    { providerKey },
+  );
+  jest
+    .mocked(runExecutor.execute)
+    .mockRejectedValueOnce(new Error('upstream failure mentioning ' + providerKey));
+  const failed = await request(app)
+    .post(`/api/runs/${id}/execute`)
+    .set(auth)
+    .set('X-AI-Provider-Key', providerKey)
+    .send({ mode: 'hosted' });
+  expect(failed.status).toBe(503);
+  expect(JSON.stringify(failed.body)).not.toContain(providerKey);
+  expect(JSON.stringify(failed.headers)).not.toContain(providerKey);
+});
+it('maps the hosted free-tier limit to 429', async () => {
+  jest
+    .mocked(runExecutor.execute)
+    .mockRejectedValueOnce(new RunExecutionError(429, 'Hosted limit reached'));
+  const response = await request(app)
+    .post(`/api/runs/${id}/execute`)
+    .set(auth)
+    .send({ mode: 'hosted' });
+  expect(response.status).toBe(429);
+  expect(response.body).toEqual({ message: 'Hosted limit reached' });
 });

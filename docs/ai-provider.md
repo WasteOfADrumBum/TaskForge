@@ -2,9 +2,21 @@
 
 KAN-15 adds the server contract; KAN-16 adds explicitly configured local developer inference. Neither implements agent execution. Production stays disabled and no paid API is called. User run controls, ownership/permission enforcement, audit and human approval are subsequent Phase 2 tickets.
 
+## Free mode (KAN-83)
+
+On 2026-12-01 Josh asked for a free mode so the live site's AI features work without an API bill. That adds an explicit third run mode, `hosted`, beside `demo` and `local`. Production behaviour without configuration is unchanged: with no `GEMINI_API_KEY` and no visitor key, hosted mode is unavailable and only simulation runs.
+
+- **Adapter:** `server/src/ai/gemini.ts` calls `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`. It sends the key only in the `x-goog-api-key` header, never in a URL, and refuses redirects so the key can't follow one. Responses are size-bounded and parsed through the same reader as Ollama. Only `finishReason: STOP` answer text is accepted, and thought parts are ignored. Structured output sends `responseMimeType: application/json` plus a supported subset of each workflow's JSON Schema (length and pattern limits are dropped there and still enforced by the workflow's own validator).
+- **Site key:** `GEMINI_API_KEY` (optional `GEMINI_MODEL`, default `gemini-2.5-flash-lite`). `GET /api/ai/status` reports `hosted.siteKey: true|false`, the model id, and that visitors may bring their own key. It never reports the key.
+- **Visitor key:** `POST /api/runs/:id/execute` accepts `X-AI-Provider-Key` for `mode: 'hosted'` only. A key with any other mode, or in an unrecognized format, is rejected with 400 before any claim. The key builds a one-off provider for that call; it is never cached, persisted on the run, audited or logged, and error responses never echo it.
+- **Limits:** runs on the site key are capped at 10 per account per hour (429 after that). Each visitor key has its own capacity slot, separate from the site's.
+- **Output:** hosted results are recorded as `provider: 'gemini'`, `simulation: false`, `executionMode: 'hosted'`, and labelled as hosted model drafts. Output claiming another provider is rejected.
+- **Not hosted:** grounded knowledge answers still require explicit local mode and the pinned local embedding model.
+- **Data use:** Google's free tier may use submitted content to improve its products. The run page and Settings say so before anyone uses hosted mode.
+
 ## Production default and explicit simulation
 
-Josh approved production execution disabled by default on 2026-10-06. `AI_PROVIDER` is optional; missing, empty or `disabled` configuration disables execution. `demo` configuration also leaves the default disabled: the server caller must explicitly select `mode: 'demo'`. This selection does not persist a preference or silently replace failed inference. Unknown configuration is invalid. Outside production, `AI_PROVIDER=ollama` selects the local adapter with `OLLAMA_MODEL` and an optional loopback `OLLAMA_BASE_URL`. In production, Ollama configuration resolves to disabled. A previously constructed local adapter also rejects calls after an environment switch to production. No paid API key, cloud model or external provider URL is accepted.
+Josh approved production execution disabled by default on 2026-10-06 (hosted free mode, added in KAN-83, is the one opt-in exception; see above). `AI_PROVIDER` is optional; missing, empty or `disabled` configuration disables execution. `demo` configuration also leaves the default disabled: the server caller must explicitly select `mode: 'demo'`. This selection does not persist a preference or silently replace failed inference. Unknown configuration is invalid. Outside production, `AI_PROVIDER=ollama` selects the local adapter with `OLLAMA_MODEL` and an optional loopback `OLLAMA_BASE_URL`. In production, Ollama configuration resolves to disabled. A previously constructed local adapter also rejects calls after an environment switch to production. No paid API key, cloud model or external provider URL is accepted.
 
 ```ts
 import { resolveConfiguredProvider } from '../ai/provider';
