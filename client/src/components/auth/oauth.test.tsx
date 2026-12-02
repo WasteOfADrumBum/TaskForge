@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { renderApp, signIn } from '../../test/renderApp';
+import { renderApp, signIn, validToken } from '../../test/renderApp';
 import { store } from '../../redux/store';
 import { clearAuth } from '../../redux/slices/authSlice';
 import { startOAuthSignIn, takeHashParam, takeOAuthNonce } from '../../api/oauth';
@@ -79,21 +79,23 @@ describe('Google and GitHub sign-in', () => {
 
   it('trades the one-time code for a session and opens the workspace', async () => {
     const code = 'a'.repeat(43);
+    // A token the app accepts as unexpired, so the workspace it opens keeps the session.
+    const session = validToken();
     const fetchMock = stubApi({
-      'POST /api/auth/oauth/exchange': () => reply(200, { token: 'session-jwt' }),
+      'POST /api/auth/oauth/exchange': () => reply(200, { token: session }),
     });
     sessionStorage.setItem('tf_oauth_nonce', 'k'.repeat(43));
     window.history.replaceState(null, '', `/oauth/callback#code=${code}`);
     renderApp('/oauth/callback');
     // The page is lazy-loaded; allow for a slow CI runner.
-    await waitFor(() => expect(localStorage.getItem('token')).toBe('session-jwt'), {
+    await waitFor(() => expect(localStorage.getItem('token')).toBe(session), {
       timeout: 5000,
     });
     expect(window.location.hash).toBe('');
     const exchange = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/exchange'));
     expect(JSON.parse(String(exchange?.[1]?.body))).toEqual({ code, nonce: 'k'.repeat(43) });
     expect(sessionStorage.getItem('tf_oauth_nonce')).toBeNull();
-    expect(store.getState().auth.token).toBe('session-jwt');
+    expect(store.getState().auth.token).toBe(session);
   });
 
   it('shows an alert with a way back when the code is missing or expired', async () => {

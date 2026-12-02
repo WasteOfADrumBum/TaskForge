@@ -50,14 +50,25 @@ export const beginOAuthBinding = async (): Promise<string> => {
   return toBase64Url(new Uint8Array(digest));
 };
 
-export const takeOAuthNonce = (): string | null => {
+// Read without side effects, so a render React throws away and redoes sees the same value.
+export const readOAuthNonce = (): string | null => {
   try {
-    const nonce = sessionStorage.getItem(NONCE_KEY);
-    sessionStorage.removeItem(NONCE_KEY);
-    return nonce;
+    return sessionStorage.getItem(NONCE_KEY);
   } catch {
     return null;
   }
+};
+export const clearOAuthNonce = () => {
+  try {
+    sessionStorage.removeItem(NONCE_KEY);
+  } catch {
+    // Storage blocked: nothing was kept.
+  }
+};
+export const takeOAuthNonce = (): string | null => {
+  const nonce = readOAuthNonce();
+  clearOAuthNonce();
+  return nonce;
 };
 
 export const startOAuthSignIn = async (provider: OAuthProvider) =>
@@ -162,7 +173,12 @@ const OAUTH_ERROR_MESSAGES: Record<string, string> = {
 export const describeOAuthError = (code: string | null) =>
   code ? (OAUTH_ERROR_MESSAGES[code] ?? 'Sign-in did not finish. Try again.') : null;
 
-// Read and remove one key from the address-bar fragment, so it is not kept in history.
+// Read one key from the address-bar fragment, without side effects (safe during render).
+export const readHashParam = (name: string) =>
+  new URLSearchParams(window.location.hash.replace(/^#/, '')).get(name);
+
+// Read and remove one key from the address-bar fragment, so it is not kept in history. Call it
+// from an effect or event, never during render.
 export const takeHashParam = (name: string) => {
   const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
   const value = params.get(name);

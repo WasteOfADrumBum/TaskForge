@@ -7,8 +7,10 @@ import {
   getSignInMethods,
   removeSignInMethod,
   startOAuthLink,
+  clearOAuthNonce,
+  readHashParam,
+  readOAuthNonce,
   takeHashParam,
-  takeOAuthNonce,
   type OAuthProvider,
   type SignInMethods as Methods,
 } from '../../api/oauth';
@@ -21,12 +23,11 @@ const CODE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 // The return from a connect flow lands on /settings with #link_code=<one-time code> (to confirm
 // here, from this tab) or #oauth_error=<code>. Read either once and clear it from the address bar.
 const readReturn = () => {
-  const code = takeHashParam('link_code');
-  const error = describeOAuthError(takeHashParam('oauth_error'));
+  const code = readHashParam('link_code');
   return {
     linkCode: code && CODE_PATTERN.test(code) ? code : null,
-    nonce: code ? takeOAuthNonce() : null,
-    error,
+    nonce: code ? readOAuthNonce() : null,
+    error: describeOAuthError(readHashParam('oauth_error')),
   };
 };
 
@@ -42,6 +43,12 @@ const SignInMethods = () => {
   // One confirmation per return, shared if the effect runs again (React strict mode).
   const completion = useRef<Promise<{ message: string; failure: string | null }> | null>(null);
   const noteId = useId();
+
+  // Clear what the return carried once it is safely in state.
+  useEffect(() => {
+    if (takeHashParam('link_code') !== null) clearOAuthNonce();
+    takeHashParam('oauth_error');
+  }, []);
 
   useEffect(() => {
     if (!token) return;

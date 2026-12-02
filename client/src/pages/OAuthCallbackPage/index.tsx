@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Spinner, Stack } from '@onesmall/ui';
 import { useNavigate } from 'react-router-dom';
-import { exchangeOAuthCode, takeHashParam, takeOAuthNonce } from '../../api/oauth';
+import {
+  clearOAuthNonce,
+  exchangeOAuthCode,
+  readHashParam,
+  readOAuthNonce,
+  takeHashParam,
+} from '../../api/oauth';
 import AuthPageFrame from '../../components/auth/AuthPageFrame';
 import styles from '../../components/auth/AuthPage.module.css';
 import TextLink from '../../components/auth/TextLink';
@@ -14,13 +20,13 @@ const CODE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 // Google or GitHub sent the browser back here with a one-time code in the fragment (#code=…),
 // which never reaches Vercel. Trade it for a TaskForge session, then go to the workspace.
 const OAuthCallbackPage = () => {
-  // Read the code once and clear it from the address bar (React reuses this on a strict re-render).
+  // Read during render without side effects; they are cleared once the page has mounted.
   const [code] = useState(() => {
-    const value = takeHashParam('code');
+    const value = readHashParam('code');
     return value && CODE_PATTERN.test(value) ? value : null;
   });
   // The nonce this tab kept when it started the flow; without it the code is refused.
-  const [nonce] = useState(takeOAuthNonce);
+  const [nonce] = useState(readOAuthNonce);
   const [error, setError] = useState<string | null>(() =>
     code ? null : 'This sign-in link is missing or broken. Start again from the sign-in page.',
   );
@@ -30,6 +36,8 @@ const OAuthCallbackPage = () => {
   useDocumentTitle(error ? 'Sign-in problem · TaskForge' : 'Signing you in · TaskForge');
 
   useEffect(() => {
+    takeHashParam('code');
+    clearOAuthNonce();
     if (started.current || !code) return;
     started.current = true;
     exchangeOAuthCode(code, nonce ?? '')

@@ -9,7 +9,7 @@ import AuthPageFrame from '../../components/auth/AuthPageFrame';
 import styles from '../../components/auth/AuthPage.module.css';
 import OAuthButtons from '../../components/auth/OAuthButtons';
 import TextLink from '../../components/auth/TextLink';
-import { describeOAuthError, takeHashParam } from '../../api/oauth';
+import { describeOAuthError, readHashParam, takeHashParam } from '../../api/oauth';
 import { toaster } from '../../components/ui/toaster';
 import { useAppDispatch, useAppSelector } from '../../redux/hooks/typedHooks';
 import {
@@ -31,10 +31,11 @@ const LoginPage = () => {
 
   const [requestMessage, setRequestMessage] = useState<string | null>(null);
   // A Google or GitHub sign-in that failed comes back as #oauth_error=<code>.
-  const [oauthError] = useState(() => describeOAuthError(takeHashParam('oauth_error')));
+  const [oauthError] = useState(() => describeOAuthError(readHashParam('oauth_error')));
   const oauthErrorRef = useRef<HTMLParagraphElement>(null);
   // An alert that is already on the page when it loads is often not read, so move focus to it.
   useEffect(() => {
+    takeHashParam('oauth_error');
     if (oauthError) oauthErrorRef.current?.focus();
   }, [oauthError]);
   const requestState = useDelayedRequest();
