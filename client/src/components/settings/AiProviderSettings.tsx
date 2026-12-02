@@ -1,107 +1,385 @@
-import { useId, useRef, useState, type FormEvent } from 'react';
-import { Button, Input } from '@onesmall/ui';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { Button, Input, Select } from '@onesmall/ui';
+import {
+  deleteAiKey,
+  getAiSettings,
+  saveAiKey,
+  setAiChoice,
+  testAiConnection,
+  type AiChoice,
+  type AiSettings,
+  type KeyedProvider,
+} from '../../api/aiSettings';
+import { useAppSelector } from '../../redux/hooks/typedHooks';
 import {
   HOSTED_DATA_NOTICE,
-  clearProviderKey,
-  isProviderKeyShape,
-  readProviderKey,
-  saveProviderKey,
+  TAB_KEY_PATTERN,
+  clearTabKey,
+  readTabKey,
+  saveTabKey,
 } from '../../utils/providerKey';
+import { SessionExpiredError } from '../../utils/session';
+import { PROVIDER_GUIDES, dataNotice, guideFor } from './aiProviders';
 
-// Free mode settings (KAN-83): a visitor's own Google Gemini key for hosted drafts. The key
-// stays in this tab's sessionStorage only and is never shown again after saving.
+const KEYED = new Set<AiChoice>(PROVIDER_GUIDES.map((guide) => guide.id));
+const isKeyed = (choice: AiChoice): choice is KeyedProvider => KEYED.has(choice);
+
+// Settings › AI provider (KAN-85): choose what runs hosted drafts, add a key, test it, pick a
+// model. A saved key is encrypted on the server and never shown again; a tab-only key stays in
+// this browser tab.
 const AiProviderSettings = () => {
-  const [saved, setSaved] = useState(() => readProviderKey() !== null);
-  const [value, setValue] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const token = useAppSelector((state) => state.auth.token);
+  const [settings, setSettings] = useState<AiSettings | null>(null);
+  const [choice, setChoice] = useState<AiChoice>('simulation');
+  const [model, setModel] = useState('');
+  const [models, setModels] = useState<string[]>([]);
+  const [keyInput, setKeyInput] = useState('');
+  const [tabKey, setTabKey] = useState<string | null>(null);
   const [status, setStatus] = useState('');
-  const helpId = useId();
-  const errorId = useId();
-  const inputId = useId();
-  const inputRef = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<null | 'save' | 'tab' | 'test' | 'delete' | 'choose'>(null);
+  const keyRef = useRef<HTMLInputElement>(null);
+  const ids = {
+    key: useId(),
+    keyHelp: useId(),
+    keyError: useId(),
+    model: useId(),
+    choice: useId(),
+  };
 
-  const save = (event: FormEvent) => {
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    getAiSettings(token, controller.signal)
+      .then((loaded) => {
+        setSettings(loaded);
+        setChoice(loaded.selected.provider);
+        setModel(loaded.selected.model ?? '');
+        if (isKeyed(loaded.selected.provider)) setTabKey(readTabKey(loaded.selected.provider));
+      })
+      .catch((caught: unknown) => {
+        if (controller.signal.aborted || caught instanceof SessionExpiredError) return;
+        setError('AI settings could not be loaded. Refresh to try again.');
+      });
+    return () => controller.abort();
+  }, [token]);
+
+  if (!token) return null;
+  const saved = isKeyed(choice) ? settings?.savedKeys.find((key) => key.provider === choice) : null;
+  const guide = isKeyed(choice) ? guideFor(choice) : null;
+  const hasKey = Boolean(saved || tabKey);
+  const say = (message: string) => {
+    setError(null);
+    setStatus(message);
+  };
+  const fail = (caught: unknown, fallback: string) => {
+    if (caught instanceof SessionExpiredError) return;
+    setStatus('');
+    setError(caught instanceof Error ? caught.message : fallback);
+  };
+
+  const pick = (next: AiChoice) => {
+    setChoice(next);
+    setModels([]);
+    setModel(next === settings?.selected.provider ? (settings.selected.model ?? '') : '');
+    setKeyInput('');
+    setTabKey(isKeyed(next) ? readTabKey(next) : null);
+    setStatus('');
+    setError(null);
+  };
+
+  const storeKey = async (event: FormEvent, where: 'save' | 'tab') => {
     event.preventDefault();
-    const key = value.trim();
-    if (!isProviderKeyShape(key)) {
-      setError('That does not look like an API key. Paste the whole key from Google AI Studio.');
+    if (!isKeyed(choice)) return;
+    const key = keyInput.trim();
+    if (!TAB_KEY_PATTERN.test(key)) {
       setStatus('');
-      inputRef.current?.focus();
+      setError(`That does not look like a ${guideFor(choice).name} API key. Paste the whole key.`);
+      keyRef.current?.focus();
       return;
     }
-    if (!saveProviderKey(key)) {
-      setError(
-        'This browser blocked tab storage, so the key could not be kept. Nothing was saved.',
+    setBusy(where);
+    try {
+      if (where === 'save') {
+        const result = await saveAiKey(token, choice, key);
+        clearTabKey(choice);
+        setTabKey(null);
+        setSettings(
+          (current) =>
+            current && {
+              ...current,
+              savedKeys: [
+                ...current.savedKeys.filter((entry) => entry.provider !== choice),
+                { provider: choice, last4: result.last4, savedAt: new Date().toISOString() },
+              ],
+            },
+        );
+        say('Key saved and encrypted. Test the connection to choose a model.');
+      } else {
+        if (!saveTabKey(choice, key)) {
+          setError(
+            'This browser blocked tab storage, so the key could not be kept. Nothing was saved.',
+          );
+          return;
+        }
+        setTabKey(key);
+        say('Key kept for this tab only. Test the connection to choose a model.');
+      }
+      setKeyInput('');
+    } catch (caught) {
+      fail(caught, 'Unable to save the key');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const removeKey = async () => {
+    if (!isKeyed(choice)) return;
+    setBusy('delete');
+    try {
+      if (saved) await deleteAiKey(token, choice);
+      clearTabKey(choice);
+      setTabKey(null);
+      setModels([]);
+      setSettings(
+        (current) =>
+          current && {
+            ...current,
+            savedKeys: current.savedKeys.filter((entry) => entry.provider !== choice),
+          },
       );
-      setStatus('');
-      return;
+      say(`${guideFor(choice).name} key deleted.`);
+    } catch (caught) {
+      fail(caught, 'Unable to delete the key');
+    } finally {
+      setBusy(null);
     }
-    setValue('');
-    setError(null);
-    setSaved(true);
-    setStatus('Key saved for this tab. Hosted drafts will use it.');
   };
-  const remove = () => {
-    clearProviderKey();
-    setSaved(false);
-    setError(null);
-    setStatus('Key removed. Hosted drafts will use this site’s free tier, if it has one.');
+
+  const test = async () => {
+    if (!isKeyed(choice)) return;
+    setBusy('test');
+    try {
+      const result = await testAiConnection(token, choice, tabKey ?? undefined);
+      if (result.ok) {
+        setModels(result.models);
+        if (!result.models.includes(model)) setModel(result.models[0] ?? '');
+        say(
+          result.models.length
+            ? `Connected. ${result.models.length} models available; choose one below.`
+            : 'Connected, but this key has no chat models available.',
+        );
+      } else {
+        setModels([]);
+        setStatus('');
+        setError(result.message);
+      }
+    } catch (caught) {
+      fail(caught, 'Unable to test the connection');
+    } finally {
+      setBusy(null);
+    }
   };
+
+  const use = async () => {
+    setBusy('choose');
+    try {
+      const result = await setAiChoice(token, choice, isKeyed(choice) ? model : undefined);
+      setSettings((current) => current && { ...current, selected: result.selected });
+      say(
+        isKeyed(choice)
+          ? `Hosted drafts will use ${guideFor(choice).name} (${model}).`
+          : choice === 'free'
+            ? 'Hosted drafts will use this site’s free model.'
+            : 'Drafts will use simulation only.',
+      );
+    } catch (caught) {
+      fail(caught, 'Unable to save your choice');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const current = settings?.selected;
+  const unchanged =
+    current?.provider === choice && (current.model ?? '') === (isKeyed(choice) ? model : '');
+  const canUse = !isKeyed(choice) || (hasKey && Boolean(model));
 
   return (
     <div className="tf-panel os-p-6">
       <h2 className="tf-h2 os-m-0">AI provider</h2>
-      <p className="os-text-muted os-mt-1 os-mb-0">
-        Run drafts can use simulation (canned output, no model), this site’s free hosted model when
-        it has one, or a hosted model on your own Google Gemini key.
+      <p className="os-text-muted os-mt-1 os-mb-4">
+        Choose what writes your hosted run drafts. Simulation needs nothing; the others use a key
+        from that company, billed to you.
       </p>
-      <p className="os-mt-4 os-mb-0 os-font-medium">
-        Your key: {saved ? 'saved for this tab' : 'not saved'}
-      </p>
-      <form className="os-mt-4" onSubmit={save} noValidate>
-        <label htmlFor={inputId} className="os-font-medium os-inline-block os-mb-1">
-          Your Google Gemini API key
+      <div className="os-flex os-flex-col os-gap-2" role="group" aria-labelledby={ids.choice}>
+        <label id={ids.choice} htmlFor={ids.choice + '-select'} className="os-font-medium">
+          AI for hosted drafts
         </label>
-        <Input
-          id={inputId}
-          ref={inputRef}
-          type="password"
-          autoComplete="off"
-          spellCheck={false}
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
-          aria-describedby={error ? `${helpId} ${errorId}` : helpId}
-          aria-invalid={error ? true : undefined}
-        />
-        <p id={helpId} className="os-text-sm os-text-muted os-mt-1 os-mb-0">
-          Kept only in this browser tab (a duplicated tab gets a copy) and removed when you sign out
-          or close the tab. It is sent only with a hosted draft you run, and TaskForge never stores
-          it. Get a free key at{' '}
-          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
-            Google AI Studio (opens in a new tab)
-          </a>
-          .
-        </p>
-        {error && (
-          <p id={errorId} role="alert" className="os-text-danger os-mt-1 os-mb-0">
-            {error}
+        <Select
+          id={ids.choice + '-select'}
+          value={choice}
+          disabled={!settings}
+          onChange={(event) => pick(event.target.value as AiChoice)}
+        >
+          <option value="simulation">Simulation only (no model, no key)</option>
+          {settings?.freeAvailable && <option value="free">This site’s free model (Gemini)</option>}
+          {PROVIDER_GUIDES.map((entry) => (
+            <option key={entry.id} value={entry.id}>
+              {entry.name} ({entry.company}) — your key
+            </option>
+          ))}
+        </Select>
+        {current && (
+          <p className="os-text-sm os-text-muted os-m-0">
+            In use now:{' '}
+            {isKeyed(current.provider)
+              ? `${guideFor(current.provider).name}${current.model ? ` (${current.model})` : ''}`
+              : current.provider === 'free'
+                ? 'this site’s free model'
+                : 'simulation only'}
           </p>
         )}
-        <div className="os-flex os-flex-wrap os-items-center os-gap-3 os-mt-4">
-          <Button type="submit" color="primary" disabled={!value.trim()}>
-            Save key for this tab
-          </Button>
-          {saved && (
-            <Button type="button" variant="outline" onClick={remove}>
-              Remove key
+      </div>
+
+      {guide && (
+        <div className="os-mt-5">
+          <h3 className="os-text-lg os-font-medium os-m-0">Set up {guide.name}</h3>
+          <ol className="os-mt-2 os-mb-2">
+            {guide.steps.map((step, index) => (
+              <li key={step}>
+                {index === 0 ? (
+                  <>
+                    {step}{' '}
+                    <a href={guide.keyUrl} target="_blank" rel="noreferrer noopener">
+                      Open {guide.keyPage}
+                      <span className="os-sr-only"> (opens in a new tab)</span>
+                    </a>
+                  </>
+                ) : (
+                  step
+                )}
+              </li>
+            ))}
+          </ol>
+          <p className="os-text-sm os-text-muted os-m-0">{guide.cost}</p>
+          <p className="os-text-sm os-text-muted os-mt-1 os-mb-0">{dataNotice(guide.id)}</p>
+
+          <p className="os-mt-4 os-mb-0 os-font-medium">
+            Your key:{' '}
+            {saved
+              ? `saved, ending in ${saved.last4}`
+              : tabKey
+                ? 'kept for this tab only'
+                : 'not added'}
+          </p>
+          <form className="os-mt-2" onSubmit={(event) => void storeKey(event, 'save')} noValidate>
+            <label htmlFor={ids.key} className="os-font-medium">
+              {guide.name} API key
+            </label>
+            <Input
+              id={ids.key}
+              ref={keyRef}
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              value={keyInput}
+              onChange={(event) => setKeyInput(event.target.value)}
+              aria-describedby={ids.keyHelp}
+              aria-invalid={Boolean(error && keyInput)}
+            />
+            <p id={ids.keyHelp} className="os-text-sm os-text-muted os-mt-1 os-mb-2">
+              {settings?.canSaveKeys
+                ? 'Save encrypts the key on the server, so it works on any device you sign in on. This tab only keeps it in this browser tab until you close it.'
+                : 'This site cannot save keys right now, so the key is kept only in this browser tab until you close it.'}
+            </p>
+            <div className="os-flex os-flex-wrap os-gap-2">
+              {settings?.canSaveKeys && (
+                <Button
+                  type="submit"
+                  loading={busy === 'save'}
+                  disabled={!keyInput.trim() || busy !== null}
+                >
+                  Save key (encrypted)
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                loading={busy === 'tab'}
+                disabled={!keyInput.trim() || busy !== null}
+                onClick={(event) => void storeKey(event, 'tab')}
+              >
+                Use for this tab only
+              </Button>
+              {hasKey && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  color="danger"
+                  loading={busy === 'delete'}
+                  disabled={busy !== null}
+                  onClick={() => void removeKey()}
+                >
+                  Delete key
+                </Button>
+              )}
+            </div>
+          </form>
+
+          <div className="os-mt-4 os-flex os-flex-wrap os-items-end os-gap-3">
+            <Button
+              type="button"
+              variant="outline"
+              loading={busy === 'test'}
+              loadingText="Testing…"
+              disabled={!hasKey || busy !== null}
+              onClick={() => void test()}
+            >
+              Test connection
             </Button>
-          )}
+            <div className="os-flex os-flex-col os-gap-1">
+              <label htmlFor={ids.model} className="os-font-medium">
+                Model
+              </label>
+              <Select
+                id={ids.model}
+                value={model}
+                disabled={!models.length && !model}
+                onChange={(event) => setModel(event.target.value)}
+              >
+                {!model && <option value="">Test the connection to list models</option>}
+                {model && !models.includes(model) && <option value={model}>{model}</option>}
+                {models.map((entry) => (
+                  <option key={entry} value={entry}>
+                    {entry}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          </div>
         </div>
-      </form>
+      )}
+      {choice === 'free' && (
+        <p className="os-text-sm os-text-muted os-mt-4 os-mb-0">{HOSTED_DATA_NOTICE}</p>
+      )}
+
+      <div className="os-mt-5">
+        <Button
+          type="button"
+          loading={busy === 'choose'}
+          disabled={!settings || !canUse || unchanged || busy !== null}
+          onClick={() => void use()}
+        >
+          Use this for hosted drafts
+        </Button>
+      </div>
       <p role="status" aria-live="polite" className="os-mt-3 os-mb-0">
         {status}
       </p>
-      <p className="os-text-muted os-mt-2 os-mb-0">{HOSTED_DATA_NOTICE}</p>
+      <p id={ids.keyError} role="alert" className="os-text-danger os-mt-2 os-mb-0">
+        {error}
+      </p>
     </div>
   );
 };

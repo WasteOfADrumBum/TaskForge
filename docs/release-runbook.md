@@ -80,6 +80,10 @@ Requests are bounded to 90 seconds across connection and body parsing. Safe read
 
 Read-only smoke evidence on 2026-10-06 at 11:50 UTC: the initial `/ready` response took 31.535 seconds and returned 200 ready; the next took 0.189 seconds and also returned 200 ready. This demonstrates observed slow-start recovery without account/database writes; it is not an always-available free-tier guarantee.
 
+## Turn on saved AI keys
+
+Users can always keep an AI provider key in their browser tab. To let them save keys (encrypted) so they work on any device, add `AI_KEY_ENCRYPTION_KEY` on the Render API service: press Generate for the value (or use 64 random hex characters), then save. Keep it secret and do not change it casually: a new value makes every saved key unreadable, and users would have to add their keys again.
+
 ## Turn on Google and GitHub sign-in
 
 Both are off until the owner registers TaskForge with each provider and sets the Render API service's environment. Each provider works on its own.

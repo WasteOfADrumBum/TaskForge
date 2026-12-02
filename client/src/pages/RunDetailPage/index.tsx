@@ -25,7 +25,24 @@ import {
   type RunExecutionMode,
 } from '../../types/run';
 import { SessionExpiredError } from '../../utils/session';
-import { HOSTED_DATA_NOTICE, readProviderKey } from '../../utils/providerKey';
+import { HOSTED_DATA_NOTICE, readProviderKey, readTabKey } from '../../utils/providerKey';
+import { getAiSettings, type KeyedProvider } from '../../api/aiSettings';
+import { dataNotice, guideFor } from '../../components/settings/aiProviders';
+
+const KEYED_PROVIDERS: KeyedProvider[] = ['anthropic', 'openai', 'gemini', 'xai', 'meta'];
+const HOSTED_NAMES: Record<string, string> = {
+  gemini: 'Google Gemini API',
+  anthropic: 'Anthropic Claude',
+  openai: 'OpenAI ChatGPT',
+  xai: 'xAI Grok',
+  meta: 'Meta Muse',
+};
+// Which company wrote a recorded hosted draft, from the run's stored result.
+const hostedProviderName = (result: unknown) => {
+  const provider =
+    result && typeof result === 'object' ? (result as { provider?: unknown }).provider : undefined;
+  return (typeof provider === 'string' && HOSTED_NAMES[provider]) || HOSTED_NAMES.gemini;
+};
 import { RunSection, RunStatusBadge, RunText, runDate } from '../../components/runs/RunDisplay';
 
 function DetailContent({
@@ -55,6 +72,29 @@ function DetailContent({
   const [mode, setMode] = useState<'' | 'demo' | 'local' | 'hosted'>('');
   // Read once per visit: the key is managed on the Settings page and kept only in this tab.
   const [ownKey] = useState(readProviderKey);
+  // The provider chosen in Settings › AI provider (KAN-85), if it is a bring-your-own-key one with
+  // a model and a key (saved on the server, or kept in this tab).
+  const [chosen, setChosen] = useState<{
+    provider: KeyedProvider;
+    model: string;
+    key?: string;
+  } | null>(null);
+  useEffect(() => {
+    if (!token) return;
+    const controller = new AbortController();
+    getAiSettings(token, controller.signal)
+      .then(({ selected, savedKeys }) => {
+        const provider = selected.provider;
+        if (!KEYED_PROVIDERS.includes(provider as KeyedProvider) || !selected.model) return;
+        const keyed = provider as KeyedProvider;
+        const tabKey = readTabKey(keyed) ?? undefined;
+        if (!tabKey && !savedKeys.some((entry) => entry.provider === keyed)) return;
+        setChosen({ provider: keyed, model: selected.model, ...(tabKey && { key: tabKey }) });
+      })
+      // Without settings, hosted runs fall back to the free-mode options below.
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [token]);
   const [workflow, setWorkflow] = useState<RunWorkflow>(askedKnowledge ? 'knowledge' : 'draft');
   const [sourceTitle, setSourceTitle] = useState('');
   const [sourceText, setSourceText] = useState('');
@@ -137,7 +177,7 @@ function DetailContent({
   // Hosted drafts use the visitor's own key when one is saved, otherwise the site's key.
   // A saved key works even when the status read failed; the site key needs a confirmed status.
   const hostedSupported =
-    workflow !== 'knowledge' && (!!ownKey || (hostedSiteKey && !providerError));
+    workflow !== 'knowledge' && (!!chosen || !!ownKey || (hostedSiteKey && !providerError));
   const grounded = parseGroundedRun(run);
   // Knowledge drafts are local-only on the server; simulation is never offered for them.
   const knowledgeBlocked = workflow === 'knowledge' && (mode !== 'local' || !knowledgeSupported);
@@ -175,7 +215,8 @@ function DetailContent({
     try {
       if (action === 'execute') {
         const selected = mode as RunExecutionMode;
-        const hostedKey = selected === 'hosted' && ownKey ? ownKey : undefined;
+        const hostedKey =
+          selected !== 'hosted' ? undefined : (chosen ?? (ownKey ? ownKey : undefined));
         if (workflow === 'draft')
           await executeRun(
             token,
@@ -349,7 +390,7 @@ function DetailContent({
               {run.executionMode === 'local' && <p className="os-m-0">Local inference draft.</p>}
               {run.executionMode === 'hosted' && (
                 <p className="os-m-0">
-                  Hosted model draft (Google Gemini API). Review it before approving.
+                  Hosted model draft ({hostedProviderName(run.result)}). Review it before approving.
                 </p>
               )}
               <p className="os-text-muted os-m-0">
@@ -469,9 +510,11 @@ function DetailContent({
                     workflow === 'knowledge'
                       ? 'Grounded answers run only on a developer-local model.'
                       : hostedSupported
-                        ? ownKey
-                          ? 'Available here: simulation and a hosted model using the key you saved in Settings for this tab.'
-                          : 'Available here: simulation and a hosted model on this site’s free-tier key (limited runs per hour).'
+                        ? chosen
+                          ? `Available here: simulation and ${guideFor(chosen.provider).name} (${chosen.model}) on your key, as chosen in Settings.`
+                          : ownKey
+                            ? 'Available here: simulation and a hosted model using the key you saved in Settings for this tab.'
+                            : 'Available here: simulation and a hosted model on this site’s free-tier key (limited runs per hour).'
                         : providerError
                           ? 'Only simulation is available: this site’s AI status could not be loaded and you have not saved your own key.'
                           : provider
@@ -490,22 +533,27 @@ function DetailContent({
                     )}
                     {hostedSupported && (
                       <option value="hosted">
-                        {ownKey
-                          ? 'Hosted model — Google Gemini, your key'
-                          : 'Hosted model — Google Gemini, free tier'}
+                        {chosen
+                          ? `Hosted model — ${guideFor(chosen.provider).name}, your key`
+                          : ownKey
+                            ? 'Hosted model — Google Gemini, your key'
+                            : 'Hosted model — Google Gemini, free tier'}
                       </option>
                     )}
                     {localSupported && <option value="local">Local inference draft</option>}
                   </Select>
                 </Field>
-                {workflow !== 'knowledge' && !ownKey && (provider || providerError) && (
+                {workflow !== 'knowledge' && !ownKey && !chosen && (provider || providerError) && (
                   <p className="os-text-muted os-m-0">
-                    You can add your own Google Gemini key in{' '}
-                    <RouterLink to="/settings">Settings</RouterLink> to run hosted drafts on your
-                    own free quota.
+                    You can choose Claude, ChatGPT, Gemini, Grok or Muse with your own key in{' '}
+                    <RouterLink to="/settings">Settings</RouterLink> to run hosted drafts.
                   </p>
                 )}
-                {mode === 'hosted' && <p className="os-text-muted os-m-0">{HOSTED_DATA_NOTICE}</p>}
+                {mode === 'hosted' && (
+                  <p className="os-text-muted os-m-0">
+                    {chosen ? dataNotice(chosen.provider) : HOSTED_DATA_NOTICE}
+                  </p>
+                )}
                 {localSupported && (
                   <p className="os-text-muted os-m-0">
                     Local inference is configured; availability has not been verified. Execution can

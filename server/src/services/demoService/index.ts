@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Model } from 'mongoose';
 import { Agent } from '../../models/agentModel';
+import { AiProviderKey } from '../../models/aiProviderKeyModel';
 import { AuditEvent } from '../../models/auditEventModel';
 import { Brand } from '../../models/brandModel';
 import { Goal } from '../../models/goalModel';
@@ -57,6 +58,7 @@ const OWNED: Array<[Model<never>, 'owner' | 'user']> = [
   [AuditEvent, 'owner'],
   [PasswordReset, 'user'],
   [OAuthTicket, 'user'],
+  [AiProviderKey, 'owner'],
 ] as unknown as Array<[Model<never>, 'owner' | 'user']>;
 
 // For the coverage test: every model that stores a user's data must be listed above.

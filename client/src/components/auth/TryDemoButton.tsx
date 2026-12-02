@@ -50,7 +50,7 @@ const TryDemoButton = ({
         onClick={() => void start()}
         {...buttonProps}
       >
-        {live ? 'Back to your demo' : label}
+        {live && !pending ? 'Back to your demo' : label}
       </Button>
       {error && (
         <p role="alert" className="os-text-danger os-text-sm os-m-0 os-text-center">

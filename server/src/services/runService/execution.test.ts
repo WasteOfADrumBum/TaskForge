@@ -35,7 +35,7 @@ const fixture = (
     simulation: true,
     label: 'Simulation: no model',
   }),
-  providerId: 'demo' | 'ollama' | 'gemini' = 'demo',
+  providerId: 'demo' | 'ollama' | 'gemini' | 'anthropic' | 'openai' = 'demo',
   executorOptions: { now?: () => number } = {},
 ) => {
   let state = initial();
@@ -605,6 +605,71 @@ describe('hosted free-tier mode (KAN-83)', () => {
       }),
     ).rejects.toMatchObject({ status: 400, message: expect.stringMatching(/Check the key/) });
     expect(rejected.fail).toHaveBeenCalled();
+  });
+
+  it('runs on the chosen bring-your-own-key provider without the site quota or storing the key', async () => {
+    const chosen = { provider: 'anthropic' as const, apiKey: ownKey, model: 'claude-haiku-5-5' };
+    const claude: AIProvider['chat'] = async () => ({
+      value: 'Claude draft',
+      provider: 'anthropic',
+      simulation: false,
+      label: 'Hosted model draft (Anthropic Claude).',
+    });
+    const f = fixture(claude, 'anthropic');
+    const result = await f.executor.execute(
+      owner,
+      id,
+      'hosted',
+      undefined,
+      false,
+      'draft',
+      undefined,
+      {
+        ownProvider: chosen,
+      },
+    );
+    expect(result.result).toMatchObject({ text: 'Claude draft', provider: 'anthropic' });
+    expect(f.resolve).toHaveBeenCalledWith('hosted', ownKey);
+    expect(
+      JSON.stringify([f.claim.mock.calls, f.complete.mock.calls, f.state().toObject()]),
+    ).not.toContain(ownKey);
+  });
+
+  it('rejects chosen-provider settings that are malformed or outside hosted mode', async () => {
+    const f = fixture(hostedChat, 'gemini');
+    for (const [mode, ownProvider] of [
+      ['demo', { provider: 'openai', apiKey: ownKey, model: 'gpt-a' }],
+      ['hosted', { provider: 'deepseek', apiKey: ownKey, model: 'x' }],
+      ['hosted', { provider: 'openai', apiKey: 'bad key', model: 'gpt-a' }],
+      ['hosted', { provider: 'openai', apiKey: ownKey, model: '../x' }],
+    ] as const) {
+      await expect(
+        f.executor.execute(owner, id, mode, undefined, false, 'draft', undefined, {
+          ownProvider: ownProvider as never,
+        }),
+      ).rejects.toMatchObject({ status: 400 });
+    }
+    expect(f.claim).not.toHaveBeenCalled();
+  });
+
+  it('explains a rejected key or rate limit from the chosen provider', async () => {
+    const chosen = { provider: 'openai' as const, apiKey: ownKey, model: 'gpt-a' };
+    const limited = fixture(async () => {
+      throw new AIProviderError('RATE_LIMITED');
+    }, 'openai');
+    await expect(
+      limited.executor.execute(owner, id, 'hosted', undefined, false, 'draft', undefined, {
+        ownProvider: chosen,
+      }),
+    ).rejects.toMatchObject({ status: 429, message: expect.stringMatching(/Your AI provider/) });
+    const rejected = fixture(async () => {
+      throw new AIProviderError('KEY_REJECTED');
+    }, 'openai');
+    await expect(
+      rejected.executor.execute(owner, id, 'hosted', undefined, false, 'draft', undefined, {
+        ownProvider: chosen,
+      }),
+    ).rejects.toMatchObject({ status: 400, message: expect.stringMatching(/key and model/) });
   });
 
   it('keeps grounded knowledge answers local-only', async () => {

@@ -1,3 +1,8 @@
+jest.mock('../../services/aiKeyService', () => ({ readSavedKey: jest.fn(async () => null) }));
+jest.mock('../../models/userModel', () => ({
+  ...jest.requireActual('../../models/userModel'),
+  User: { findById: jest.fn() },
+}));
 jest.mock('../../services/demoService', () => ({ isDemoAccount: jest.fn(async () => false) }));
 import express from 'express';
 import request from 'supertest';
@@ -219,4 +224,63 @@ it('keeps a demo account off the site hosted quota but allows its own key', asyn
     .send({ mode: 'hosted' });
   expect(own.status).toBe(200);
   expect(isDemoAccount).toHaveBeenCalledTimes(1);
+});
+
+describe('runs on the chosen bring-your-own-key provider (KAN-85)', () => {
+  const ownKey = 'test-provider-key-0123456789abcdef';
+  const lean = (value: unknown) => ({ select: () => ({ lean: async () => value }) }) as never;
+
+  it('uses a tab-only key and model from the request', async () => {
+    jest.mocked(runExecutor.execute).mockResolvedValueOnce({ id } as never);
+    const response = await request(app)
+      .post(`/api/runs/${id}/execute`)
+      .set(auth)
+      .set('X-AI-Provider', 'anthropic')
+      .set('X-AI-Provider-Key', ownKey)
+      .set('X-AI-Model', 'claude-haiku-5-5')
+      .send({ mode: 'hosted' });
+    expect(response.status).toBe(200);
+    expect(jest.mocked(runExecutor.execute).mock.calls[0][7]).toEqual({
+      ownProvider: { provider: 'anthropic', apiKey: ownKey, model: 'claude-haiku-5-5' },
+    });
+    expect(JSON.stringify(response.body)).not.toContain(ownKey);
+  });
+
+  it('falls back to the saved key and the model chosen in Settings', async () => {
+    const { readSavedKey } = jest.requireMock('../../services/aiKeyService') as {
+      readSavedKey: jest.Mock;
+    };
+    const { User } = jest.requireMock('../../models/userModel') as {
+      User: { findById: jest.Mock };
+    };
+    readSavedKey.mockResolvedValueOnce(ownKey);
+    User.findById.mockReturnValueOnce(lean({ aiSettings: { provider: 'xai', model: 'grok-4' } }));
+    jest.mocked(runExecutor.execute).mockResolvedValueOnce({ id } as never);
+    const response = await request(app)
+      .post(`/api/runs/${id}/execute`)
+      .set(auth)
+      .set('X-AI-Provider', 'xai')
+      .send({ mode: 'hosted' });
+    expect(response.status).toBe(200);
+    expect(jest.mocked(runExecutor.execute).mock.calls[0][7]).toEqual({
+      ownProvider: { provider: 'xai', apiKey: ownKey, model: 'grok-4' },
+    });
+  });
+
+  it('says what is missing instead of running', async () => {
+    const missingKey = await request(app)
+      .post(`/api/runs/${id}/execute`)
+      .set(auth)
+      .set('X-AI-Provider', 'openai')
+      .send({ mode: 'hosted' });
+    expect(missingKey.status).toBe(400);
+    expect(missingKey.body.message).toBe('Add a ChatGPT key in Settings first');
+    const unknown = await request(app)
+      .post(`/api/runs/${id}/execute`)
+      .set(auth)
+      .set('X-AI-Provider', 'deepseek')
+      .send({ mode: 'hosted' });
+    expect(unknown.status).toBe(400);
+    expect(runExecutor.execute).not.toHaveBeenCalled();
+  });
 });

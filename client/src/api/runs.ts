@@ -133,8 +133,9 @@ export const executeRun = (
   signal?: AbortSignal,
   workflow: RunWorkflow = 'draft',
   researchSources?: SuppliedResearchSource[],
-  // A visitor's own key for a hosted run, sent only in this header (KAN-83).
-  providerKey?: string,
+  // A visitor's own Gemini key for a hosted run, sent only in this header (KAN-83), or the
+  // chosen bring-your-own-key provider, model and an optional tab-only key (KAN-85).
+  hosted?: string | { provider: string; model: string; key?: string },
 ) =>
   writeRunEndpoint(
     token,
@@ -147,7 +148,15 @@ export const executeRun = (
     },
     signal,
     undefined,
-    mode === 'hosted' && providerKey ? { 'X-AI-Provider-Key': providerKey } : {},
+    mode !== 'hosted' || !hosted
+      ? {}
+      : typeof hosted === 'string'
+        ? { 'X-AI-Provider-Key': hosted }
+        : {
+            'X-AI-Provider': hosted.provider,
+            'X-AI-Model': hosted.model,
+            ...(hosted.key && { 'X-AI-Provider-Key': hosted.key }),
+          },
   );
 export const cancelRun = (token: string, id: string, signal?: AbortSignal) =>
   writeRunEndpoint(token, '/api/runs/' + encodeURIComponent(id) + '/cancel', {}, signal);

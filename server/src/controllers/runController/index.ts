@@ -2,6 +2,15 @@ import { createOwnedHandoff, listOwnedHandoffs, HandoffError } from '../../servi
 import { ContextUnavailableError } from '../../services/contextService';
 import type { Request, Response } from 'express';
 import { isDemoAccount } from '../../services/demoService';
+import {
+  isKeyedProvider,
+  isModelId,
+  isProviderKeyShape,
+  type KeyedConfiguration,
+  type KeyedProvider,
+} from '../../ai/keyedProviders';
+import { readSavedKey } from '../../services/aiKeyService';
+import { User } from '../../models/userModel';
 import { RUN_INPUT_MAX, RUN_KEY_PATTERN } from '../../models/runModel';
 import {
   createOwnedRun,
@@ -72,6 +81,38 @@ const executionError = (res: Response, error: unknown) => {
   return res.status(503).json({ message: 'Run execution is temporarily unavailable' });
 };
 export const PROVIDER_KEY_HEADER = 'x-ai-provider-key';
+// The user's chosen bring-your-own-key provider for a hosted run (KAN-85). The key comes from
+// this request (a key kept only in the browser tab) or the user's encrypted saved key.
+const PROVIDER_NAMES: Record<KeyedProvider, string> = {
+  anthropic: 'Claude',
+  openai: 'ChatGPT',
+  gemini: 'Gemini',
+  xai: 'Grok',
+  meta: 'Muse',
+};
+const resolveOwnProvider = async (
+  req: Request,
+): Promise<{ config?: KeyedConfiguration; error?: string }> => {
+  const provider = req.headers['x-ai-provider'];
+  if (provider === undefined || provider === '') return {};
+  if (!isKeyedProvider(provider)) return { error: 'Choose a supported AI provider' };
+  const headerKey = readProviderKeyHeader(req);
+  if (headerKey !== undefined && !isProviderKeyShape(headerKey))
+    return { error: 'The provider key is not in a recognized format' };
+  const apiKey = (headerKey as string | undefined) ?? (await readSavedKey(owner(req), provider));
+  if (!apiKey) return { error: `Add a ${PROVIDER_NAMES[provider]} key in Settings first` };
+  let model = req.headers['x-ai-model'];
+  if (model === undefined || model === '') {
+    const user = await User.findById(owner(req))
+      .select('aiSettings')
+      .lean<{ aiSettings?: { provider?: string; model?: string } }>();
+    model = user?.aiSettings?.provider === provider ? user.aiSettings.model : undefined;
+  }
+  if (!isModelId(model))
+    return { error: `Pick a ${PROVIDER_NAMES[provider]} model in Settings first` };
+  return { config: { provider, apiKey, model } };
+};
+
 const readProviderKeyHeader = (req: Request): unknown => {
   const value = req.headers[PROVIDER_KEY_HEADER];
   // A missing or empty header means the site's own configuration; anything else is checked later.
@@ -94,9 +135,12 @@ export const executeRunGuard = async (req: Request, res: Response) => {
       body && typeof body === 'object' && !Array.isArray(body)
         ? (body as Record<string, unknown>).mode
         : undefined;
+    const own = mode === 'hosted' ? await resolveOwnProvider(req) : {};
+    if (own.error) return res.status(400).json({ message: own.error });
     // A demo account (KAN-87) never spends the site's free hosted quota: it gets simulation, or
     // hosted on the visitor's own key.
     if (
+      !own.config &&
       mode === 'hosted' &&
       readProviderKeyHeader(req) === undefined &&
       (await isDemoAccount(owner(req)))
@@ -126,7 +170,7 @@ export const executeRunGuard = async (req: Request, res: Response) => {
         : undefined,
       // A visitor's own hosted-model key travels only in this header, for this one run. It is
       // passed straight to the executor and is never stored, logged or echoed (KAN-83).
-      { providerKey: readProviderKeyHeader(req) },
+      own.config ? { ownProvider: own.config } : { providerKey: readProviderKeyHeader(req) },
     );
     if (!res.destroyed && !res.writableEnded) return res.json({ run });
   } catch (error) {

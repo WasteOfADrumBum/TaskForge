@@ -26,6 +26,7 @@ for (const [path, name] of [
   ['../../models/auditEventModel', 'AuditEvent'],
   ['../../models/passwordResetModel', 'PasswordReset'],
   ['../../models/oauthTicketModel', 'OAuthTicket'],
+  ['../../models/aiProviderKeyModel', 'AiProviderKey'],
 ])
   jest.doMock(path, () => ({ [name]: owned() }));
 jest.mock('./seed', () => ({ seedDemoWorkspace: jest.fn() }));

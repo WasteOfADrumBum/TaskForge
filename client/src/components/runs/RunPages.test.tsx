@@ -12,8 +12,14 @@ import { setTasks } from '../../redux/slices/taskSlice';
 import { setAgents } from '../../redux/slices/agentSlice';
 import * as api from '../../api/runs';
 import * as handoffs from '../../api/handoffs';
+import * as aiSettings from '../../api/aiSettings';
 import { UNCERTAIN_CHANGE_MESSAGE } from '../../api/request';
 import type { AgentRun } from '../../types/run';
+vi.mock('../../api/aiSettings', () => ({
+  getAiSettings: vi.fn(async () => {
+    throw new Error('not loaded in this test');
+  }),
+}));
 vi.mock('../../api/handoffs', () => ({
   getHandoffs: vi.fn().mockResolvedValue([]),
   createHandoff: vi.fn(),
@@ -571,4 +577,40 @@ it('still offers hosted on a saved key when the AI status cannot be loaded', asy
     expect(screen.getByRole('option', { name: /Google Gemini, your key/ })).toBeInTheDocument(),
   );
   sessionStorage.clear();
+});
+
+it('runs on the provider chosen in Settings, naming it and its data use (KAN-85)', async () => {
+  vi.mocked(aiSettings.getAiSettings).mockResolvedValueOnce({
+    selected: { provider: 'anthropic', model: 'claude-haiku-5-5' },
+    savedKeys: [{ provider: 'anthropic', last4: 'abcd', savedAt: '2026-12-02T00:00:00Z' }],
+    canSaveKeys: true,
+    freeAvailable: false,
+  });
+  vi.mocked(api.getRun).mockResolvedValue(
+    run({ status: 'queued', result: null, executionMode: null }),
+  );
+  vi.mocked(api.getRunProviderStatus).mockResolvedValue(hostedStatus(false));
+  const user = userEvent.setup();
+  show();
+  const select = await screen.findByLabelText('Execution mode');
+  await waitFor(() =>
+    expect(
+      screen.getByRole('option', { name: 'Hosted model — Claude, your key' }),
+    ).toBeInTheDocument(),
+  );
+  await user.selectOptions(select, 'hosted');
+  expect(screen.getByText(/to Anthropic under your account/)).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Execute draft' }));
+  await waitFor(() =>
+    expect(api.executeRun).toHaveBeenCalledWith(
+      'run-token',
+      'run-1',
+      'hosted',
+      false,
+      expect.any(AbortSignal),
+      'draft',
+      undefined,
+      { provider: 'anthropic', model: 'claude-haiku-5-5' },
+    ),
+  );
 });
