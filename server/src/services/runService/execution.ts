@@ -39,6 +39,13 @@ import {
   type KeyedConfiguration,
 } from '../../ai/keyedProviders';
 import { isGeminiKeyShape } from '../../ai/gemini';
+import {
+  BROWSER_PROVIDER_ID,
+  BROWSER_RUNS_MAX,
+  browserRelay,
+  browserRelayKey,
+  type BrowserRelay,
+} from '../../ai/browserRelay';
 import { authorizeRunDraft } from '../permissionService';
 import { recordRunDenial, AuditUnavailableError } from '../auditService';
 import { claimRun, completeRun, failRun, getOwnedRun, RunAuthorityError } from './index';
@@ -52,7 +59,7 @@ export class RunExecutionError extends Error {
     super(message);
   }
 }
-type Mode = 'demo' | 'local' | 'hosted';
+type Mode = 'demo' | 'local' | 'hosted' | 'browser';
 // Runs through the site's own free-tier key are capped per owner so one account cannot use up
 // the shared quota. A visitor's own key is not capped here; their provider enforces its limits.
 export const HOSTED_SITE_RUNS_PER_HOUR = 10;
@@ -72,6 +79,10 @@ export const createRunExecutor = (
     timeoutMs?: number;
     // Runs on the user's own provider may use a slower model, so they get longer.
     ownKeyTimeoutMs?: number;
+    // Local models on a visitor's own computer are slower than hosted ones (KAN-86).
+    browserTimeoutMs?: number;
+    browserRunsMax?: number;
+    relay?: BrowserRelay;
     now?: () => number;
   } = {},
 ) => {
@@ -94,6 +105,11 @@ export const createRunExecutor = (
   const ownKeyTimeoutMs = options.ownKeyTimeoutMs ?? options.timeoutMs ?? 60000;
   if (!Number.isInteger(ownKeyTimeoutMs) || ownKeyTimeoutMs < 1 || ownKeyTimeoutMs > 60000)
     throw new Error('Invalid own-key run deadline');
+  const browserTimeoutMs = options.browserTimeoutMs ?? 110000;
+  if (!Number.isInteger(browserTimeoutMs) || browserTimeoutMs < 1 || browserTimeoutMs > 120000)
+    throw new Error('Invalid browser run deadline');
+  const relay = options.relay ?? browserRelay;
+  const browserRunsMax = options.browserRunsMax ?? BROWSER_RUNS_MAX;
   const providers = new Map<Mode, { configuration: string; provider: AIProvider }>();
   // Capacity slots: one per mode, and one per owner for runs on their own hosted key.
   const occupied = new Set<string>();
@@ -101,10 +117,24 @@ export const createRunExecutor = (
     string,
     { controller: AbortController; attemptId: string; version: number }
   >();
-  const key = (owner: string, id: string) => owner.toLowerCase() + ':' + id.toLowerCase();
-  const providerFor = (mode: Mode, providerKey?: string, ownProvider?: KeyedConfiguration) => {
+  const key = browserRelayKey;
+  const providerFor = (
+    mode: Mode,
+    providerKey?: string,
+    ownProvider?: KeyedConfiguration,
+    relayKey?: string,
+  ) => {
     if (mode === 'local' && process.env.NODE_ENV === 'production')
       throw new AIProviderError('DISABLED');
+    // A browser run relays its model calls to the visitor's own browser; one provider per run.
+    if (mode === 'browser') {
+      if (relayKey === undefined) throw new AIProviderError('DISABLED');
+      const own = options.providerForMode
+        ? options.providerForMode(mode)
+        : createAIProvider(relay.adapterFor(relayKey));
+      if (own.id !== BROWSER_PROVIDER_ID) throw new AIProviderError('DISABLED');
+      return own;
+    }
     if (mode === 'hosted' && ownProvider !== undefined) {
       const own = options.providerForMode
         ? options.providerForMode(mode, ownProvider.apiKey)
@@ -200,13 +230,13 @@ export const createRunExecutor = (
         allowed.reason === 'run-not-found' ? 404 : 403,
         allowed.reason === 'run-not-found' ? 'Run not found' : 'Run draft permission denied',
       );
-    if (mode !== 'demo' && mode !== 'local' && mode !== 'hosted')
+    if (mode !== 'demo' && mode !== 'local' && mode !== 'hosted' && mode !== 'browser')
       return deny(
         owner,
         id,
         'invalid-mode',
         400,
-        'Explicit demo, local or hosted mode is required',
+        'Explicit demo, local, hosted or browser mode is required',
       );
     const { providerKey, ownProvider, ownProviderError } = executeOptions;
     if (typeof ownProviderError === 'string')
@@ -232,8 +262,30 @@ export const createRunExecutor = (
           ? 'The provider key is not in a recognized format'
           : 'A provider key is used only in hosted mode',
       );
-    const slot = mode === 'hosted' && ownKeyRun ? 'hosted:' + owner.toLowerCase() : mode;
-    const runTimeoutMs = ownProvider !== undefined ? ownKeyTimeoutMs : timeoutMs;
+    // Own-key and browser runs use the visitor's own capacity, so each user gets their own slot.
+    const slot =
+      mode === 'hosted' && ownKeyRun
+        ? 'hosted:' + owner.toLowerCase()
+        : mode === 'browser'
+          ? 'browser:' + owner.toLowerCase()
+          : mode;
+    const runTimeoutMs =
+      mode === 'browser'
+        ? browserTimeoutMs
+        : ownProvider !== undefined
+          ? ownKeyTimeoutMs
+          : timeoutMs;
+    if (
+      mode === 'browser' &&
+      [...occupied].filter((taken) => taken.startsWith('browser:')).length >= browserRunsMax
+    )
+      return deny(
+        owner,
+        id,
+        'capacity-unavailable',
+        409,
+        'Too many local drafts are running on the site right now. Try again in a minute.',
+      );
     if (
       workflow === 'knowledge' &&
       (mode !== 'local' || !validKnowledgeQuestion(allowed.run.input))
@@ -255,6 +307,7 @@ export const createRunExecutor = (
       );
     if (occupied.has(slot))
       return deny(owner, id, 'capacity-unavailable', 409, 'Run execution capacity is busy');
+
     if (signal?.aborted) throw new RunExecutionError(409, 'Run request was interrupted');
     occupied.add(slot);
     let running: Awaited<ReturnType<typeof claimRun>> = null;
@@ -277,7 +330,12 @@ export const createRunExecutor = (
     try {
       let provider: AIProvider;
       try {
-        provider = providerFor(mode, providerKey as string | undefined, ownProvider);
+        provider = providerFor(
+          mode,
+          providerKey as string | undefined,
+          ownProvider,
+          browserRelayKey(owner, id),
+        );
         if (
           (workflow !== 'draft' && !provider.capabilities.structuredOutput) ||
           (workflow === 'knowledge' && !provider.capabilities.embeddings)
@@ -476,7 +534,9 @@ export const createRunExecutor = (
             ? 'demo'
             : mode === 'hosted'
               ? (ownProvider?.provider ?? 'gemini')
-              : 'ollama') ||
+              : mode === 'browser'
+                ? BROWSER_PROVIDER_ID
+                : 'ollama') ||
         result.simulation !== (mode === 'demo')
       )
         throw new AIProviderError('INVALID_OUTPUT');
@@ -610,6 +670,23 @@ export const createRunExecutor = (
           throw new RunExecutionError(
             503,
             'The model took too long to answer. Try a faster model, or run it again.',
+          );
+      }
+      if (mode === 'browser' && (error instanceof AIProviderError || abortCause === 'expired')) {
+        if (abortCause === 'expired' || (error as AIProviderError).code === 'TIMEOUT')
+          throw new RunExecutionError(
+            503,
+            'Your local model took too long. Try a smaller model, or run it again.',
+          );
+        if ((error as AIProviderError).code === 'UNAVAILABLE')
+          throw new RunExecutionError(
+            503,
+            'Your browser could not reach Ollama on your computer. Check it in Settings, then run it again.',
+          );
+        if ((error as AIProviderError).code === 'INVALID_OUTPUT')
+          throw new RunExecutionError(
+            503,
+            'Your local model’s answer did not fit what TaskForge needs. Try a larger model, or run it again.',
           );
       }
       throw new RunExecutionError(503, 'Run draft execution failed; no automatic retry');

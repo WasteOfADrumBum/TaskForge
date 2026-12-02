@@ -20,6 +20,7 @@ import {
 } from '../../utils/providerKey';
 import { SessionExpiredError } from '../../utils/session';
 import { PROVIDER_GUIDES, dataNotice, guideFor } from './aiProviders';
+import LocalModelSettings from './LocalModelSettings';
 
 const KEYED = new Set<AiChoice>(PROVIDER_GUIDES.map((guide) => guide.id));
 const isKeyed = (choice: AiChoice): choice is KeyedProvider => KEYED.has(choice);
@@ -216,14 +217,20 @@ const AiProviderSettings = () => {
   const use = async () => {
     setBusy('choose');
     try {
-      const result = await setAiChoice(token, choice, isKeyed(choice) ? model : undefined);
+      const result = await setAiChoice(
+        token,
+        choice,
+        isKeyed(choice) || choice === 'local' ? model : undefined,
+      );
       setSettings((current) => current && { ...current, selected: result.selected });
       say(
         isKeyed(choice)
           ? `Hosted drafts will use ${guideFor(choice).name} (${model}).`
-          : choice === 'free'
-            ? 'Hosted drafts will use this site’s free model.'
-            : 'Drafts will use simulation only.',
+          : choice === 'local'
+            ? `Drafts will use ${model} on this computer through Ollama.`
+            : choice === 'free'
+              ? 'Hosted drafts will use this site’s free model.'
+              : 'Drafts will use simulation only.',
       );
     } catch (caught) {
       fail(caught, 'Unable to save your choice');
@@ -233,20 +240,22 @@ const AiProviderSettings = () => {
   };
 
   const current = settings?.selected;
+  const withModel = isKeyed(choice) || choice === 'local';
   const unchanged =
-    current?.provider === choice && (current.model ?? '') === (isKeyed(choice) ? model : '');
-  const canUse = !isKeyed(choice) || (hasKey && Boolean(model));
+    current?.provider === choice && (current.model ?? '') === (withModel ? model : '');
+  const canUse =
+    choice === 'local' ? Boolean(model) : !isKeyed(choice) || (hasKey && Boolean(model));
 
   return (
     <div className="tf-panel os-p-6">
       <h2 className="tf-h2 os-m-0">AI provider</h2>
       <p className="os-text-muted os-mt-1 os-mb-4">
-        Choose what writes your hosted run drafts. Simulation needs nothing; the others use a key
-        from that company, billed to you.
+        Choose what writes your run drafts. Simulation needs nothing; a local model runs free on
+        your own computer; the others use a key from that company, billed to you.
       </p>
       <div className="os-flex os-flex-col os-gap-2">
         <label id={ids.choice} htmlFor={ids.choice + '-select'} className="os-font-medium">
-          AI for hosted drafts
+          AI for drafts
         </label>
         <Select
           id={ids.choice + '-select'}
@@ -260,6 +269,7 @@ const AiProviderSettings = () => {
               This site’s free model (Gemini){settings?.freeAvailable ? '' : ' — not available now'}
             </option>
           )}
+          <option value="local">Local model on your computer (Ollama), free</option>
           {PROVIDER_GUIDES.map((entry) => (
             <option key={entry.id} value={entry.id}>
               {entry.name} ({entry.company}) — your key
@@ -271,9 +281,11 @@ const AiProviderSettings = () => {
             In use now:{' '}
             {isKeyed(current.provider)
               ? `${guideFor(current.provider).name}${current.model ? ` (${current.model})` : ''}`
-              : current.provider === 'free'
-                ? 'this site’s free model'
-                : 'simulation only'}
+              : current.provider === 'local'
+                ? `${current.model ?? 'a local model'} on this computer`
+                : current.provider === 'free'
+                  ? 'this site’s free model'
+                  : 'simulation only'}
           </p>
         )}
       </div>
@@ -436,6 +448,21 @@ const AiProviderSettings = () => {
           </div>
         </div>
       )}
+      {choice === 'local' && (
+        <LocalModelSettings
+          model={model}
+          onModel={setModel}
+          busy={busy !== null}
+          onBusy={(testing) => setBusy(testing ? 'test' : null)}
+          onStatus={say}
+          onError={(message) => {
+            setStatus('');
+            // Clear first, so the same message is announced again on a second failure.
+            setError(null);
+            setTimeout(() => setError(message), 50);
+          }}
+        />
+      )}
       {choice === 'free' && (
         <p className="os-text-sm os-text-muted os-mt-4 os-mb-0">{HOSTED_DATA_NOTICE}</p>
       )}
@@ -447,7 +474,7 @@ const AiProviderSettings = () => {
           disabled={!settings || !canUse || unchanged || busy !== null}
           onClick={() => void use()}
         >
-          Use this for hosted drafts
+          Use this for drafts
         </Button>
       </div>
       <p role="status" aria-live="polite" className="os-mt-3 os-mb-0">

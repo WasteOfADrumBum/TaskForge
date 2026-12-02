@@ -1,5 +1,6 @@
 import { authenticatedFetch, readAuthenticatedJson } from './authenticatedFetch';
 import { API_URL, authHeaders, getErrorMessage } from './http';
+import type { BrowserPrompt, LocalAnswer } from '../utils/localOllama';
 import {
   getRunId,
   type AgentRun,
@@ -158,5 +159,44 @@ export const executeRun = (
             ...(hosted.key && { 'X-AI-Provider-Key': hosted.key }),
           },
   );
+// Local mode (KAN-86): the model call a browser run is waiting on, or null when none is waiting.
+export const getBrowserPrompt = async (
+  token: string,
+  id: string,
+  signal?: AbortSignal,
+): Promise<BrowserPrompt | null> => {
+  const response = await authenticatedFetch(
+    API_URL + '/api/runs/' + encodeURIComponent(id) + '/browser-prompt',
+    { signal, headers: authHeaders(token) },
+  );
+  if (response.status === 204) return null;
+  if (!response.ok)
+    throw new RunApiError(
+      response.status,
+      await getErrorMessage(response, 'Unable to reach the run', token),
+    );
+  return (await readAuthenticatedJson<{ prompt: BrowserPrompt }>(response, token)).prompt;
+};
+export const postBrowserResult = async (
+  token: string,
+  id: string,
+  body: { attemptId: string } & (LocalAnswer | { error: 'unavailable' | 'invalid-output' }),
+  signal?: AbortSignal,
+) => {
+  const response = await authenticatedFetch(
+    API_URL + '/api/runs/' + encodeURIComponent(id) + '/browser-result',
+    {
+      method: 'POST',
+      signal,
+      headers: authHeaders(token),
+      body: JSON.stringify(body),
+    },
+  );
+  if (!response.ok)
+    throw new RunApiError(
+      response.status,
+      await getErrorMessage(response, 'Unable to send the local answer', token),
+    );
+};
 export const cancelRun = (token: string, id: string, signal?: AbortSignal) =>
   writeRunEndpoint(token, '/api/runs/' + encodeURIComponent(id) + '/cancel', {}, signal);

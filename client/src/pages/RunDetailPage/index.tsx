@@ -29,6 +29,8 @@ import { HOSTED_DATA_NOTICE, readProviderKey, readTabKey } from '../../utils/pro
 import { getAiSettings, type AiChoice, type KeyedProvider } from '../../api/aiSettings';
 import { dataNotice, guideFor } from '../../components/settings/aiProviders';
 import { hostedProviderName } from '../../utils/aiProviderNames';
+import { isLocalModelName, readOllamaUrl } from '../../utils/localOllama';
+import { executeBrowserRun } from '../../utils/localRun';
 
 const KEYED_PROVIDERS: KeyedProvider[] = ['anthropic', 'openai', 'gemini', 'xai', 'meta'];
 import { RunSection, RunStatusBadge, RunText, runDate } from '../../components/runs/RunDisplay';
@@ -57,7 +59,7 @@ function DetailContent({
   const [refreshRequired, setRefreshRequired] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [loaded, setLoaded] = useState(false);
-  const [mode, setMode] = useState<'' | 'demo' | 'local' | 'hosted'>('');
+  const [mode, setMode] = useState<'' | 'demo' | 'local' | 'hosted' | 'browser'>('');
   // Read once per visit: the key is managed on the Settings page and kept only in this tab.
   const [ownKey] = useState(readProviderKey);
   // The provider chosen in Settings › AI provider (KAN-85), if it is a bring-your-own-key one with
@@ -70,6 +72,8 @@ function DetailContent({
   // The saved Settings choice. Hosted runs are offered only once it is known, and never when it
   // is Simulation only; the server enforces the same choice.
   const [aiChoice, setAiChoice] = useState<AiChoice | 'loading' | 'unknown'>('loading');
+  // The Ollama model chosen in Settings for local mode (KAN-86), run by this browser.
+  const [localModel, setLocalModel] = useState<string | null>(null);
   useEffect(() => {
     if (!token) return;
     const controller = new AbortController();
@@ -77,6 +81,7 @@ function DetailContent({
       .then(({ selected, savedKeys }) => {
         const provider = selected.provider;
         setAiChoice(provider);
+        if (provider === 'local' && isLocalModelName(selected.model)) setLocalModel(selected.model);
         if (!KEYED_PROVIDERS.includes(provider as KeyedProvider) || !selected.model) return;
         const keyed = provider as KeyedProvider;
         const tabKey = readTabKey(keyed) ?? undefined;
@@ -175,6 +180,7 @@ function DetailContent({
     : null;
   // A provider chosen in Settings but not finished there (no key or model) cannot run yet.
   const choiceUnfinished = keyedChoice !== null && !chosen;
+  const browserSupported = workflow !== 'knowledge' && aiChoice === 'local' && !!localModel;
   const hostedSupported =
     workflow !== 'knowledge' &&
     aiChoice !== 'loading' &&
@@ -195,7 +201,8 @@ function DetailContent({
         invalidSource ||
         knowledgeBlocked ||
         (mode === 'local' && !localSupported) ||
-        (mode === 'hosted' && !hostedSupported))
+        (mode === 'hosted' && !hostedSupported) ||
+        (mode === 'browser' && !browserSupported))
     )
       return;
     if (action === 'cancel' && run.status !== 'queued' && run.status !== 'running') return;
@@ -221,7 +228,30 @@ function DetailContent({
         const selected = mode as RunExecutionMode;
         const hostedKey =
           selected !== 'hosted' ? undefined : (chosen ?? (ownKey ? ownKey : undefined));
-        if (workflow === 'draft')
+        const supplied =
+          workflow === 'research'
+            ? sourceText.trim()
+              ? [
+                  {
+                    title: sourceTitle.trim() || 'Supplied excerpt',
+                    text: sourceText,
+                    ...(sourceUrl.trim() && { referenceUrl: sourceUrl.trim() }),
+                  },
+                ]
+              : []
+            : undefined;
+        if (selected === 'browser')
+          await executeBrowserRun({
+            token,
+            id,
+            includeProject,
+            workflow,
+            researchSources: supplied,
+            signal: request.signal,
+            baseUrl: readOllamaUrl(),
+            model: localModel!,
+          });
+        else if (workflow === 'draft')
           await executeRun(
             token,
             id,
@@ -240,17 +270,7 @@ function DetailContent({
             includeProject,
             request.signal,
             workflow,
-            workflow === 'research'
-              ? sourceText.trim()
-                ? [
-                    {
-                      title: sourceTitle.trim() || 'Supplied excerpt',
-                      text: sourceText,
-                      ...(sourceUrl.trim() && { referenceUrl: sourceUrl.trim() }),
-                    },
-                  ]
-                : []
-              : undefined,
+            supplied,
             hostedKey,
           );
       } else if (action === 'cancel') await cancelRun(token, id, request.signal);
@@ -329,9 +349,11 @@ function DetailContent({
       {write.pending && (
         <div className="os-flex os-items-center os-gap-2">
           <p role="status" className="os-m-0">
-            {write.waiting
-              ? 'TaskForge is still waiting for the run operation...'
-              : 'Waiting for the run operation...'}
+            {mode === 'browser'
+              ? 'Your local model is writing the draft. Keep this page open...'
+              : write.waiting
+                ? 'TaskForge is still waiting for the run operation...'
+                : 'Waiting for the run operation...'}
           </p>
           <Button
             variant="outline"
@@ -392,6 +414,12 @@ function DetailContent({
                 <p className="os-m-0">Simulation: canned output, no model called.</p>
               )}
               {run.executionMode === 'local' && <p className="os-m-0">Local inference draft.</p>}
+              {run.executionMode === 'browser' && (
+                <p className="os-m-0">
+                  Local model draft reported by your browser from Ollama on your computer. The
+                  server did not run or check the model; review it before approving.
+                </p>
+              )}
               {run.executionMode === 'hosted' && (
                 <p className="os-m-0">
                   Hosted model draft ({hostedProviderName(run.result)}). Review it before approving.
@@ -454,7 +482,10 @@ function DetailContent({
                     onChange={(event) => {
                       const next = event.target.value as RunWorkflow;
                       setWorkflow(next);
-                      if (next === 'knowledge' && (mode === 'demo' || mode === 'hosted'))
+                      if (
+                        next === 'knowledge' &&
+                        (mode === 'demo' || mode === 'hosted' || mode === 'browser')
+                      )
                         setMode('');
                     }}
                   >
@@ -513,21 +544,27 @@ function DetailContent({
                   hint={
                     workflow === 'knowledge'
                       ? 'Grounded answers run only on a developer-local model.'
-                      : hostedSupported
-                        ? chosen
-                          ? `Available here: simulation and ${guideFor(chosen.provider).name} (${chosen.model}) on your key, as chosen in Settings.`
-                          : ownKey
-                            ? 'Available here: simulation and a hosted model using the key you saved in Settings for this tab.'
-                            : 'Available here: simulation and a hosted model on this site’s free-tier key (limited runs per hour).'
-                        : choiceUnfinished
-                          ? `Only simulation is available until you finish setting up ${guideFor(keyedChoice).name} (a key and a model) in Settings.`
-                          : aiChoice === 'simulation'
-                            ? 'Only simulation is available: your AI setting is Simulation only. You can change it in Settings.'
-                            : providerError
-                              ? 'Only simulation is available: this site’s AI status could not be loaded and you have not saved your own key.'
-                              : provider
-                                ? 'Only simulation is available here: this site has no hosted model key and you have not saved your own.'
-                                : 'Checking which AI modes are available…'
+                      : browserSupported
+                        ? mode === 'browser'
+                          ? `Keep this page open until the draft is back. Your browser sends the prompt to ${localModel} in Ollama on this computer and returns the answer; nothing goes to an AI company.`
+                          : `Available here: simulation and ${localModel} on your computer through Ollama, as chosen in Settings.`
+                        : aiChoice === 'local'
+                          ? 'Only simulation is available until you finish setting up a local model in Settings.'
+                          : hostedSupported
+                            ? chosen
+                              ? `Available here: simulation and ${guideFor(chosen.provider).name} (${chosen.model}) on your key, as chosen in Settings.`
+                              : ownKey
+                                ? 'Available here: simulation and a hosted model using the key you saved in Settings for this tab.'
+                                : 'Available here: simulation and a hosted model on this site’s free-tier key (limited runs per hour).'
+                            : choiceUnfinished
+                              ? `Only simulation is available until you finish setting up ${guideFor(keyedChoice).name} (a key and a model) in Settings.`
+                              : aiChoice === 'simulation'
+                                ? 'Only simulation is available: your AI setting is Simulation only. You can change it in Settings.'
+                                : providerError
+                                  ? 'Only simulation is available: this site’s AI status could not be loaded and you have not saved your own key.'
+                                  : provider
+                                    ? 'Only simulation is available here: this site has no hosted model key and you have not saved your own.'
+                                    : 'Checking which AI modes are available…'
                   }
                 >
                   <Select
@@ -546,6 +583,11 @@ function DetailContent({
                           : ownKey
                             ? 'Hosted model — Google Gemini, your key'
                             : 'Hosted model — Google Gemini, free tier'}
+                      </option>
+                    )}
+                    {browserSupported && (
+                      <option value="browser">
+                        Local model on your computer — {localModel} with Ollama
                       </option>
                     )}
                     {localSupported && <option value="local">Local inference draft</option>}
@@ -610,7 +652,8 @@ function DetailContent({
                     (mode === 'local' &&
                       (!localSupported ||
                         (workflow !== 'draft' && !provider?.capabilities.structuredOutput))) ||
-                    (mode === 'hosted' && !hostedSupported)
+                    (mode === 'hosted' && !hostedSupported) ||
+                    (mode === 'browser' && !browserSupported)
                   }
                   onClick={() => void change('execute')}
                 >

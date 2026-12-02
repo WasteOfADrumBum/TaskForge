@@ -13,6 +13,7 @@ import { setAgents } from '../../redux/slices/agentSlice';
 import * as api from '../../api/runs';
 import * as handoffs from '../../api/handoffs';
 import * as aiSettings from '../../api/aiSettings';
+import * as localRun from '../../utils/localRun';
 import { UNCERTAIN_CHANGE_MESSAGE } from '../../api/request';
 import type { AgentRun } from '../../types/run';
 vi.mock('../../api/aiSettings', () => ({
@@ -34,6 +35,7 @@ vi.mock('../../api/runs', () => ({
   cancelRun: vi.fn(),
   reviewRunDraft: vi.fn(),
 }));
+vi.mock('../../utils/localRun', () => ({ executeBrowserRun: vi.fn() }));
 const run = (extra: Partial<AgentRun> = {}): AgentRun => ({
   _id: 'run-1',
   task: 'task-1',
@@ -600,6 +602,63 @@ it('offers no hosted run when Settings say Simulation only, or the choice is unf
     expect(screen.queryByRole('option', { name: /Hosted model/ })).not.toBeInTheDocument();
     unmount();
   }
+});
+
+it('runs a draft on the local Ollama model chosen in Settings, in this browser (KAN-86)', async () => {
+  vi.mocked(aiSettings.getAiSettings).mockResolvedValueOnce({
+    selected: { provider: 'local', model: 'llama3.2:latest' },
+    savedKeys: [],
+    canSaveKeys: true,
+    freeAvailable: true,
+  });
+  vi.mocked(api.getRun).mockResolvedValue(
+    run({ status: 'queued', result: null, executionMode: null }),
+  );
+  vi.mocked(api.getRunProviderStatus).mockResolvedValue(hostedStatus(true));
+  vi.mocked(localRun.executeBrowserRun).mockResolvedValue(run() as never);
+  const user = userEvent.setup();
+  show();
+  const select = await screen.findByLabelText('Execution mode');
+  await waitFor(() =>
+    expect(
+      screen.getByRole('option', {
+        name: 'Local model on your computer — llama3.2:latest with Ollama',
+      }),
+    ).toBeInTheDocument(),
+  );
+  // Local in Settings means no hosted run is offered.
+  expect(screen.queryByRole('option', { name: /Hosted model/ })).not.toBeInTheDocument();
+  await user.selectOptions(select, 'browser');
+  expect(screen.getByText(/Keep this page open until the draft is back/)).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Execute draft' }));
+  await waitFor(() =>
+    expect(localRun.executeBrowserRun).toHaveBeenCalledWith(
+      expect.objectContaining({
+        token: 'run-token',
+        id: 'run-1',
+        workflow: 'draft',
+        model: 'llama3.2:latest',
+        baseUrl: 'http://127.0.0.1:11434',
+      }),
+    ),
+  );
+  expect(api.executeRun).not.toHaveBeenCalled();
+});
+
+it('labels a recorded local draft as made on the visitor’s own computer', async () => {
+  vi.mocked(api.getRun).mockResolvedValue(
+    run({
+      executionMode: 'browser',
+      result: { text: 'Local output', provider: 'browser-ollama' } as never,
+    }),
+  );
+  vi.mocked(api.getRunProviderStatus).mockResolvedValue(hostedStatus(false));
+  show();
+  expect(
+    await screen.findByText(
+      /Local model draft reported by your browser from Ollama on your computer/,
+    ),
+  ).toBeInTheDocument();
 });
 
 it('runs on the provider chosen in Settings, naming it and its data use (KAN-85)', async () => {

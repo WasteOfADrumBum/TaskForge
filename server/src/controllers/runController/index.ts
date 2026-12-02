@@ -27,6 +27,7 @@ import {
   AuditUnavailableError,
 } from '../../services/auditService';
 import { isObjectIdString } from '../../utils/objectId';
+import { browserRelay, browserRelayKey, readBrowserSubmission } from '../../ai/browserRelay';
 const owner = (req: Request) => req.userId as string;
 const notFound = (res: Response) => res.status(404).json({ message: 'Run not found' });
 
@@ -136,6 +137,15 @@ const resolveOwnProvider = async (
   return { config: { provider, apiKey, model } };
 };
 
+// Local mode runs only when Settings say so, so a page cannot pick it against the saved choice.
+const resolveBrowserChoice = async (req: Request): Promise<{ error?: string }> => {
+  const user = await User.findById(owner(req))
+    .select('aiSettings')
+    .lean<{ aiSettings?: { provider?: string } }>();
+  return user?.aiSettings?.provider === 'local'
+    ? {}
+    : { error: 'Choose a local model in Settings to run drafts on your computer.' };
+};
 const readProviderKeyHeader = (req: Request): unknown => {
   const value = req.headers[PROVIDER_KEY_HEADER];
   // A missing or empty header means the site's own configuration; anything else is checked later.
@@ -158,7 +168,12 @@ export const executeRunGuard = async (req: Request, res: Response) => {
       body && typeof body === 'object' && !Array.isArray(body)
         ? (body as Record<string, unknown>).mode
         : undefined;
-    const own = mode === 'hosted' ? await resolveOwnProvider(req) : {};
+    const own: { config?: KeyedConfiguration; error?: string } =
+      mode === 'hosted'
+        ? await resolveOwnProvider(req)
+        : mode === 'browser'
+          ? await resolveBrowserChoice(req)
+          : {};
     // A demo account (KAN-87) never spends the site's free hosted quota: it gets simulation, or
     // hosted on the visitor's own key.
     if (
@@ -208,6 +223,38 @@ export const executeRunGuard = async (req: Request, res: Response) => {
     req.removeListener('aborted', disconnected);
     res.removeListener('close', disconnected);
   }
+};
+// Local mode (KAN-86): the visitor's browser asks for the model call its run is waiting on, runs
+// it on Ollama on their own computer, and posts the answer back. Only the run's owner can see or
+// answer it, and only while that exact call is waiting.
+// Waits up to 20 seconds for a prompt, so a browser checks in a few times a minute, not every second.
+const browserPromptWaitMs = () => {
+  const configured = Number(process.env.BROWSER_PROMPT_WAIT_MS ?? 20000);
+  return Number.isFinite(configured) ? Math.min(Math.max(configured, 0), 25000) : 20000;
+};
+export const browserPromptHandler = async (req: Request, res: Response) => {
+  if (!isObjectIdString(req.params.id)) return notFound(res);
+  const key = browserRelayKey(owner(req), req.params.id as string);
+  const deadline = Date.now() + browserPromptWaitMs();
+  let gone = false;
+  res.once('close', () => {
+    gone = true;
+  });
+  let prompt = browserRelay.take(key);
+  while (!prompt && !gone && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    prompt = browserRelay.take(key);
+  }
+  if (gone || res.writableEnded) return;
+  return prompt ? res.json({ prompt }) : res.status(204).end();
+};
+export const browserResultHandler = (req: Request, res: Response) => {
+  if (!isObjectIdString(req.params.id)) return notFound(res);
+  const submission = readBrowserSubmission(req.body);
+  if (!submission) return res.status(400).json({ message: 'The local model answer is not valid' });
+  return browserRelay.submit(browserRelayKey(owner(req), req.params.id as string), submission)
+    ? res.status(204).end()
+    : res.status(409).json({ message: 'That model call is no longer waiting for an answer' });
 };
 export const cancelRunHandler = async (req: Request, res: Response) => {
   try {

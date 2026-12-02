@@ -3,6 +3,7 @@ import * as permission from '../permissionService';
 import * as audit from '../auditService';
 import * as runs from './index';
 import { createRunExecutor } from './execution';
+import { browserRelayKey, createBrowserRelay } from '../../ai/browserRelay';
 import type { AIProvider } from '../../ai/provider';
 import { AIProviderError } from '../../ai/errors';
 const owner = '507f1f77bcf86cd799439011';
@@ -707,6 +708,93 @@ describe('hosted free-tier mode (KAN-83)', () => {
     await expect(
       f.executor.execute(owner, id, 'hosted', undefined, false, 'knowledge'),
     ).rejects.toMatchObject({ status: 400 });
+    expect(f.claim).not.toHaveBeenCalled();
+  });
+});
+
+describe('browser mode: a local model on the visitor’s own computer (KAN-86)', () => {
+  it('relays the model call to the browser and records a labelled local draft for review', async () => {
+    const f = fixture();
+    const relay = createBrowserRelay();
+    const executor = createRunExecutor({ relay, browserTimeoutMs: 5000 });
+    const running = executor.execute(owner, id, 'browser');
+    let prompt = relay.take(browserRelayKey(owner, id));
+    for (let tries = 0; !prompt && tries < 50; tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      prompt = relay.take(browserRelayKey(owner, id));
+    }
+    expect(prompt).toMatchObject({ kind: 'chat' });
+    // The prompt carries the same review-only instructions and untrusted context as other modes.
+    expect(prompt!.messages[0].content).toMatch(/human review only/);
+    relay.submit(browserRelayKey(owner, id), { attemptId: prompt!.attemptId, text: 'Local draft' });
+    const result = await running;
+    expect(result.status).toBe('awaiting-approval');
+    expect(result.result).toMatchObject({
+      text: 'Local draft',
+      provider: 'browser-ollama',
+      simulation: false,
+      label: expect.stringMatching(/Ollama on your computer/),
+    });
+    expect(f.claim.mock.calls[0][5]).toBe('browser');
+    // The longer browser deadline is used for the claim.
+    expect(f.claim.mock.calls[0][3]).toBe(5000);
+  });
+
+  it('fails the run with a clear message when the browser cannot reach Ollama', async () => {
+    const f = fixture();
+    const relay = createBrowserRelay();
+    const executor = createRunExecutor({ relay, browserTimeoutMs: 5000 });
+    const running = executor.execute(owner, id, 'browser');
+    let prompt = relay.take(browserRelayKey(owner, id));
+    for (let tries = 0; !prompt && tries < 50; tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      prompt = relay.take(browserRelayKey(owner, id));
+    }
+    relay.submit(browserRelayKey(owner, id), {
+      attemptId: prompt!.attemptId,
+      error: 'unavailable',
+    });
+    await expect(running).rejects.toMatchObject({
+      status: 503,
+      message: expect.stringMatching(/could not reach Ollama/),
+    });
+    expect(f.fail).toHaveBeenCalled();
+  });
+
+  it('caps how many local drafts the whole site holds open at once', async () => {
+    fixture();
+    const relay = createBrowserRelay();
+    const executor = createRunExecutor({ relay, browserTimeoutMs: 5000, browserRunsMax: 1 });
+    const controller = new AbortController();
+    const started = executor.execute(owner, id, 'browser', controller.signal).catch(() => null);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await expect(executor.execute(agent, id, 'browser')).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringMatching(/Too many local drafts/),
+    });
+    controller.abort();
+    await started;
+    expect(relay.size()).toBe(0);
+  });
+
+  it('leaves nothing waiting after a run times out', async () => {
+    fixture();
+    const relay = createBrowserRelay();
+    const executor = createRunExecutor({ relay, browserTimeoutMs: 30 });
+    await expect(executor.execute(owner, id, 'browser')).rejects.toMatchObject({
+      message: expect.stringMatching(/took too long/),
+    });
+    expect(relay.size()).toBe(0);
+  });
+
+  it('keeps grounded knowledge answers off browser mode', async () => {
+    const f = fixture();
+    const executor = createRunExecutor({ relay: createBrowserRelay() });
+    await expect(
+      executor.execute(owner, id, 'browser', undefined, false, 'knowledge'),
+    ).rejects.toMatchObject({
+      status: 400,
+    });
     expect(f.claim).not.toHaveBeenCalled();
   });
 });

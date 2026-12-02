@@ -337,3 +337,102 @@ describe('runs on the chosen bring-your-own-key provider (KAN-85)', () => {
     jest.mocked(runExecutor.execute).mockReset();
   });
 });
+
+describe('browser relay endpoints (KAN-86)', () => {
+  const savedWait = process.env.BROWSER_PROMPT_WAIT_MS;
+  beforeAll(() => {
+    process.env.BROWSER_PROMPT_WAIT_MS = '300';
+  });
+  afterAll(() => {
+    if (savedWait === undefined) delete process.env.BROWSER_PROMPT_WAIT_MS;
+    else process.env.BROWSER_PROMPT_WAIT_MS = savedWait;
+  });
+  const { browserRelay, browserRelayKey } = jest.requireActual(
+    '../../ai/browserRelay',
+  ) as typeof import('../../ai/browserRelay');
+  const signal = () => new AbortController().signal;
+
+  it('gives only the run owner the waiting prompt and takes back one answer', async () => {
+    expect((await request(app).get(`/api/runs/${id}/browser-prompt`).set(auth)).status).toBe(204);
+    const waiting = browserRelay
+      .adapterFor(browserRelayKey(owner, id))
+      .chat([{ role: 'user', content: 'Draft it' }], { signal: signal() });
+    const prompt = await request(app).get(`/api/runs/${id}/browser-prompt`).set(auth);
+    expect(prompt.status).toBe(200);
+    expect(prompt.headers['cache-control']).toBe('no-store');
+    expect(prompt.body.prompt).toMatchObject({ kind: 'chat', messages: [{ content: 'Draft it' }] });
+    const other = { Authorization: `Bearer ${jwt.sign({ id: agent }, 'test-jwt-secret')}` };
+    expect((await request(app).get(`/api/runs/${id}/browser-prompt`).set(other)).status).toBe(204);
+    const { attemptId } = prompt.body.prompt as { attemptId: string };
+    expect(
+      (
+        await request(app)
+          .post(`/api/runs/${id}/browser-result`)
+          .set(other)
+          .send({ attemptId, text: 'Not yours' })
+      ).status,
+    ).toBe(409);
+    expect(
+      (await request(app).post(`/api/runs/${id}/browser-result`).set(auth).send({ attemptId }))
+        .status,
+    ).toBe(400);
+    const answered = await request(app)
+      .post(`/api/runs/${id}/browser-result`)
+      .set(auth)
+      .send({ attemptId, text: 'Local draft' });
+    expect(answered.status).toBe(204);
+    await expect(waiting).resolves.toBe('Local draft');
+    expect(
+      (
+        await request(app)
+          .post(`/api/runs/${id}/browser-result`)
+          .set(auth)
+          .send({ attemptId, text: 'Again' })
+      ).status,
+    ).toBe(409);
+  });
+
+  it('waits briefly for a prompt that arrives, and matches the run id in any case', async () => {
+    const pending = request(app).get(`/api/runs/${id.toUpperCase()}/browser-prompt`).set(auth);
+    const waiting = browserRelay
+      .adapterFor(browserRelayKey(owner, id))
+      .chat([{ role: 'user', content: 'Later' }], { signal: signal() });
+    const response = await pending;
+    expect(response.status).toBe(200);
+    const { attemptId } = response.body.prompt as { attemptId: string };
+    expect(
+      (
+        await request(app)
+          .post(`/api/runs/${id.toUpperCase()}/browser-result`)
+          .set(auth)
+          .send({ attemptId, text: 'Done' })
+      ).status,
+    ).toBe(204);
+    await expect(waiting).resolves.toBe('Done');
+  });
+
+  it('runs local mode only when Settings choose a local model', async () => {
+    const { User } = jest.requireMock('../../models/userModel') as {
+      User: { findById: jest.Mock };
+    };
+    const lean = (value: unknown) => ({ select: () => ({ lean: async () => value }) }) as never;
+    jest.mocked(runExecutor.execute).mockResolvedValue({ id } as never);
+    await request(app).post(`/api/runs/${id}/execute`).set(auth).send({ mode: 'browser' });
+    expect(jest.mocked(runExecutor.execute).mock.calls[0][7]).toEqual({
+      ownProviderError: 'Choose a local model in Settings to run drafts on your computer.',
+    });
+    User.findById.mockReturnValueOnce(
+      lean({ aiSettings: { provider: 'local', model: 'llama3.2' } }),
+    );
+    await request(app).post(`/api/runs/${id}/execute`).set(auth).send({ mode: 'browser' });
+    expect(jest.mocked(runExecutor.execute).mock.calls[1][7]).toEqual({ providerKey: undefined });
+    jest.mocked(runExecutor.execute).mockReset();
+  });
+
+  it('requires a signed-in user and a well-formed run id', async () => {
+    expect((await request(app).get(`/api/runs/${id}/browser-prompt`)).status).toBe(401);
+    expect((await request(app).get('/api/runs/not-an-id/browser-prompt').set(auth)).status).toBe(
+      404,
+    );
+  });
+});

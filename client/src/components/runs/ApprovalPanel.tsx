@@ -194,9 +194,11 @@ function ApprovalPanelContent({ agentId }: { agentId: string }) {
           <p className="os-font-medium os-m-0">
             {selected.executionMode === 'demo'
               ? 'Simulation: canned output, no model called.'
-              : selected.executionMode === 'hosted'
-                ? `Hosted model draft (${hostedProviderName(selected.result)}).`
-                : 'Local inference draft.'}
+              : selected.executionMode === 'browser'
+                ? 'Local model draft reported by your browser from Ollama on your computer; the server did not run or check the model.'
+                : selected.executionMode === 'hosted'
+                  ? `Hosted model draft (${hostedProviderName(selected.result)}).`
+                  : 'Local inference draft.'}
           </p>
           <div>
             <h3 className="os-text-sm os-font-semibold os-m-0">Requested work</h3>
