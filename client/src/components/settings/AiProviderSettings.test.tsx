@@ -1,66 +1,207 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, expect, it } from 'vitest';
+import { Provider } from 'react-redux';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Provider as UiProvider } from '../ui/provider';
-import { readProviderKey } from '../../utils/providerKey';
+import { store } from '../../redux/store';
+import { clearAuth, setToken } from '../../redux/slices/authSlice';
+import { readTabKey } from '../../utils/providerKey';
+import * as api from '../../api/aiSettings';
 import AiProviderSettings from './AiProviderSettings';
 
-const key = 'test-provider-key-0123456789abcdef';
+vi.mock('../../api/aiSettings', () => ({
+  getAiSettings: vi.fn(),
+  setAiChoice: vi.fn(),
+  saveAiKey: vi.fn(),
+  deleteAiKey: vi.fn(),
+  testAiConnection: vi.fn(),
+}));
+
+const key = 'sk-test-provider-key-0123456789abcd';
+const settings = (overrides: Partial<api.AiSettings> = {}): api.AiSettings => ({
+  selected: { provider: 'simulation' },
+  savedKeys: [],
+  canSaveKeys: true,
+  freeAvailable: true,
+  ...overrides,
+});
 const show = () =>
   render(
-    <UiProvider>
-      <AiProviderSettings />
-    </UiProvider>,
+    <Provider store={store}>
+      <UiProvider>
+        <AiProviderSettings />
+      </UiProvider>
+    </Provider>,
   );
-afterEach(() => sessionStorage.clear());
+const choose = async (label: RegExp) => {
+  const select = await screen.findByRole('combobox', { name: 'AI for hosted drafts' });
+  await waitFor(() => expect(select).toBeEnabled());
+  const option = within(select).getByRole('option', { name: label }) as HTMLOptionElement;
+  await userEvent.selectOptions(select, option.value);
+};
 
-it('saves a key for this tab through a labelled password field and announces it', async () => {
-  const user = userEvent.setup();
-  show();
-  expect(screen.getByRole('heading', { level: 2, name: 'AI provider' })).toBeInTheDocument();
-  expect(screen.getByText('Your key: not saved')).toBeInTheDocument();
-  const input = screen.getByLabelText('Your Google Gemini API key');
-  expect(input).toHaveAttribute('type', 'password');
-  expect(input).toHaveAttribute('autocomplete', 'off');
-  expect(input).toHaveAccessibleDescription(/only in this browser tab/);
-  expect(screen.getByRole('button', { name: 'Save key for this tab' })).toBeDisabled();
-  await user.type(input, key);
-  await user.click(screen.getByRole('button', { name: 'Save key for this tab' }));
-  expect(readProviderKey()).toBe(key);
-  expect(input).toHaveValue('');
-  expect(screen.getByText('Your key: saved for this tab')).toBeInTheDocument();
-  expect(screen.getByRole('status')).toHaveTextContent('Key saved for this tab');
-  expect(document.body.textContent).not.toContain(key);
+beforeEach(() => store.dispatch(setToken('header.e30.sig')));
+afterEach(() => {
+  vi.resetAllMocks();
+  sessionStorage.clear();
+  store.dispatch(clearAuth());
 });
 
-it('explains an invalid key in an error tied to the field and saves nothing', async () => {
-  const user = userEvent.setup();
-  show();
-  const input = screen.getByLabelText('Your Google Gemini API key');
-  await user.type(input, 'not a key');
-  await user.click(screen.getByRole('button', { name: 'Save key for this tab' }));
-  expect(readProviderKey()).toBeNull();
-  expect(input).toHaveAttribute('aria-invalid', 'true');
-  expect(input).toHaveAccessibleDescription(/does not look like an API key/);
-  expect(screen.getByRole('alert')).toHaveTextContent(/does not look like an API key/);
-  expect(input).toHaveFocus();
-});
+describe('AI provider settings', () => {
+  it('offers simulation, the free model and the five US providers, and nothing else', async () => {
+    vi.mocked(api.getAiSettings).mockResolvedValue(settings());
+    show();
+    const select = await screen.findByRole('combobox', { name: 'AI for hosted drafts' });
+    await waitFor(() => expect(select).toBeEnabled());
+    expect(
+      within(select)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual([
+      'Simulation only (no model, no key)',
+      'This site’s free model (Gemini)',
+      'Claude (Anthropic) — your key',
+      'ChatGPT (OpenAI) — your key',
+      'Gemini (Google) — your key',
+      'Grok (xAI) — your key',
+      'Muse (Meta) — your key',
+    ]);
+  });
 
-it('removes a saved key', async () => {
-  sessionStorage.setItem('taskforge.aiProviderKey', key);
-  const user = userEvent.setup();
-  show();
-  expect(screen.getByText('Your key: saved for this tab')).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Remove key' }));
-  expect(readProviderKey()).toBeNull();
-  expect(screen.getByRole('status')).toHaveTextContent('Key removed');
-  expect(screen.queryByRole('button', { name: 'Remove key' })).not.toBeInTheDocument();
-});
+  it('walks through setup: steps, encrypted save, test, model, use', async () => {
+    vi.mocked(api.getAiSettings).mockResolvedValue(settings());
+    vi.mocked(api.saveAiKey).mockResolvedValue({ provider: 'anthropic', last4: 'abcd' });
+    vi.mocked(api.testAiConnection).mockResolvedValue({
+      ok: true,
+      models: ['claude-haiku-5-5', 'claude-sonnet-5-5'],
+    });
+    vi.mocked(api.setAiChoice).mockResolvedValue({
+      selected: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+    });
+    show();
+    await choose(/Claude/);
+    expect(screen.getByRole('heading', { level: 3, name: 'Set up Claude' })).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: /Open Claude Console API keys/ });
+    expect(link).toHaveAttribute('href', 'https://console.anthropic.com/settings/keys');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveTextContent('(opens in a new tab)');
+    expect(screen.getByText(/send this task’s text.*to Anthropic/)).toBeInTheDocument();
 
-it('opens the key page in a new tab and says so, and warns about free-tier data use', () => {
-  show();
-  const link = screen.getByRole('link', { name: /Google AI Studio \(opens in a new tab\)/ });
-  expect(link).toHaveAttribute('target', '_blank');
-  expect(link).toHaveAttribute('rel', 'noreferrer');
-  expect(screen.getByText(/may use that content to improve its products/)).toBeInTheDocument();
+    const input = screen.getByLabelText('Claude API key');
+    expect(input).toHaveAttribute('type', 'password');
+    expect(input).toHaveAttribute('autocomplete', 'off');
+    await userEvent.type(input, key);
+    await userEvent.click(screen.getByRole('button', { name: 'Save key (encrypted)' }));
+    expect(api.saveAiKey).toHaveBeenCalledWith('header.e30.sig', 'anthropic', key);
+    expect(await screen.findByText('Your key: saved, ending in abcd')).toBeInTheDocument();
+    expect(input).toHaveValue('');
+    expect(document.body.textContent).not.toContain(key);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    expect(api.testAiConnection).toHaveBeenCalledWith('header.e30.sig', 'anthropic', undefined);
+    expect(await screen.findByRole('status')).toHaveTextContent('2 models available');
+    await userEvent.selectOptions(screen.getByLabelText('Model'), 'claude-sonnet-5-5');
+    await userEvent.click(screen.getByRole('button', { name: 'Use this for hosted drafts' }));
+    expect(api.setAiChoice).toHaveBeenCalledWith(
+      'header.e30.sig',
+      'anthropic',
+      'claude-sonnet-5-5',
+    );
+    expect(await screen.findByText('In use now: Claude (claude-sonnet-5-5)')).toBeInTheDocument();
+  });
+
+  it('keeps a key for this tab only and tests that key', async () => {
+    vi.mocked(api.getAiSettings).mockResolvedValue(settings({ canSaveKeys: false }));
+    vi.mocked(api.testAiConnection).mockResolvedValue({
+      ok: false,
+      code: 'KEY_REJECTED',
+      message: 'The provider rejected this key. Check it was copied whole and is active.',
+    });
+    show();
+    await choose(/Grok/);
+    expect(screen.queryByRole('button', { name: 'Save key (encrypted)' })).not.toBeInTheDocument();
+    expect(screen.getByText(/cannot save keys right now/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText('Grok API key'), key);
+    await userEvent.click(screen.getByRole('button', { name: 'Use for this tab only' }));
+    expect(readTabKey('xai')).toBe(key);
+    expect(api.saveAiKey).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    expect(api.testAiConnection).toHaveBeenCalledWith('header.e30.sig', 'xai', key);
+    expect(await screen.findByRole('alert')).toHaveTextContent('rejected this key');
+    expect(screen.getByRole('button', { name: 'Use this for hosted drafts' })).toBeDisabled();
+  });
+
+  it('explains a malformed key and keeps nothing', async () => {
+    vi.mocked(api.getAiSettings).mockResolvedValue(settings());
+    show();
+    await choose(/ChatGPT/);
+    const input = screen.getByLabelText('ChatGPT API key');
+    await userEvent.type(input, 'not a key');
+    await userEvent.click(screen.getByRole('button', { name: 'Save key (encrypted)' }));
+    expect(input).toHaveAccessibleDescription(/does not look like a ChatGPT API key/);
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(input).toHaveFocus();
+    // Typing again clears the field's error.
+    await userEvent.type(input, 'x');
+    expect(input).not.toHaveAttribute('aria-invalid', 'true');
+    expect(api.saveAiKey).not.toHaveBeenCalled();
+  });
+
+  it('deletes a saved key', async () => {
+    vi.mocked(api.getAiSettings).mockResolvedValue(
+      settings({
+        selected: { provider: 'meta', model: 'muse-spark-1.3' },
+        savedKeys: [{ provider: 'meta', last4: 'wxyz', savedAt: '2026-12-02T00:00:00Z' }],
+      }),
+    );
+    vi.mocked(api.deleteAiKey).mockResolvedValue({ message: 'Deleted' });
+    show();
+    expect(await screen.findByText('Your key: saved, ending in wxyz')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Delete key' }));
+    // Deleting asks first, with focus on the confirmation.
+    expect(api.deleteAiKey).not.toHaveBeenCalled();
+    const confirm = await screen.findByRole('button', { name: 'Yes, delete it' });
+    await waitFor(() => expect(confirm).toHaveFocus());
+    await userEvent.click(confirm);
+    expect(api.deleteAiKey).toHaveBeenCalledWith('header.e30.sig', 'meta');
+    expect(await screen.findByText('Your key: not added')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Muse key deleted.');
+    // The Delete button is gone, so focus moves to the key field rather than the page.
+    expect(screen.getByLabelText('Muse API key')).toHaveFocus();
+  });
+
+  it('says when a saved key can no longer be opened', async () => {
+    vi.mocked(api.getAiSettings).mockResolvedValue(
+      settings({
+        selected: { provider: 'xai', model: 'grok-4' },
+        savedKeys: [
+          { provider: 'xai', last4: 'abcd', savedAt: '2026-12-02T00:00:00Z', unreadable: true },
+        ],
+      }),
+    );
+    show();
+    expect(
+      await screen.findByText(/can no longer be opened\. Save it again\./),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the provider fixed while a test is running', async () => {
+    vi.mocked(api.getAiSettings).mockResolvedValue(
+      settings({
+        selected: { provider: 'openai', model: 'gpt-a' },
+        savedKeys: [{ provider: 'openai', last4: 'abcd', savedAt: '2026-12-02T00:00:00Z' }],
+      }),
+    );
+    let finish: (value: { ok: true; models: string[] }) => void = () => {};
+    vi.mocked(api.testAiConnection).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    show();
+    await userEvent.click(await screen.findByRole('button', { name: 'Test connection' }));
+    expect(screen.getByLabelText('AI for hosted drafts')).toBeDisabled();
+    finish({ ok: true, models: ['gpt-a'] });
+    await waitFor(() => expect(screen.getByLabelText('AI for hosted drafts')).toBeEnabled());
+  });
 });

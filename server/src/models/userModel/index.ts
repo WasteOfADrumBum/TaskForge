@@ -2,6 +2,19 @@ import { Schema, model } from 'mongoose';
 
 export const OAUTH_PROVIDERS = ['google', 'github'] as const;
 export type OAuthProvider = (typeof OAUTH_PROVIDERS)[number];
+// simulation: canned output; free: the site's Gemini key; local: the user's own Ollama in their
+// browser (KAN-86); the rest are bring-your-own-key providers.
+export const AI_CHOICES = [
+  'simulation',
+  'free',
+  'local',
+  'anthropic',
+  'openai',
+  'gemini',
+  'xai',
+  'meta',
+] as const;
+export type AiChoice = (typeof AI_CHOICES)[number];
 
 // A sign-in method from an outside provider (KAN-84). `subject` is the provider's stable
 // account id, so a returning sign-in matches even if the email there changes.
@@ -26,6 +39,17 @@ const userSchema = new Schema(
     identities: { type: [identitySchema], default: [] },
     // Bumped when a password reset completes; sign-in tokens with an older version stop working.
     tokenVersion: { type: Number, default: 0, min: 0 },
+    // Which AI runs this user's hosted drafts (KAN-85), and which model. No keys live here.
+    aiSettings: {
+      type: new Schema(
+        {
+          provider: { type: String, enum: AI_CHOICES, required: true },
+          model: { type: String, maxlength: 100 },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
     // Set only on a "Try the demo" account (KAN-87): when it and everything it owns is deleted.
     demoExpiresAt: { type: Date },
   },

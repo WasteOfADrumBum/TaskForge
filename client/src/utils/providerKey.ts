@@ -27,12 +27,42 @@ export const saveProviderKey = (value: string): boolean => {
   }
 };
 
-export const clearProviderKey = () => {
+// Keys for the bring-your-own-key providers (KAN-85), kept only in this tab when the user picks
+// "This tab only". Gemini shares the original free-mode slot, so a key saved before keeps working.
+export type TabKeyProvider = 'anthropic' | 'openai' | 'gemini' | 'xai' | 'meta';
+const TAB_PROVIDERS: TabKeyProvider[] = ['anthropic', 'openai', 'gemini', 'xai', 'meta'];
+const tabSlot = (provider: TabKeyProvider) =>
+  provider === 'gemini' ? STORAGE_KEY : `${STORAGE_KEY}.${provider}`;
+export const TAB_KEY_PATTERN = /^[A-Za-z0-9_.-]{20,300}$/;
+
+export const readTabKey = (provider: TabKeyProvider): string | null => {
   try {
-    sessionStorage.removeItem(STORAGE_KEY);
+    const value = sessionStorage.getItem(tabSlot(provider));
+    return value && TAB_KEY_PATTERN.test(value) ? value : null;
   } catch {
-    // Nothing stored or storage unavailable; either way no key remains readable.
+    return null;
   }
+};
+export const saveTabKey = (provider: TabKeyProvider, value: string): boolean => {
+  const key = value.trim();
+  if (!TAB_KEY_PATTERN.test(key)) return false;
+  try {
+    sessionStorage.setItem(tabSlot(provider), key);
+    return true;
+  } catch {
+    return false;
+  }
+};
+export const clearTabKey = (provider: TabKeyProvider) => {
+  try {
+    sessionStorage.removeItem(tabSlot(provider));
+  } catch {
+    // Storage unavailable; nothing readable remains.
+  }
+};
+
+export const clearProviderKey = () => {
+  for (const provider of TAB_PROVIDERS) clearTabKey(provider);
 };
 
 export const HOSTED_DATA_NOTICE =

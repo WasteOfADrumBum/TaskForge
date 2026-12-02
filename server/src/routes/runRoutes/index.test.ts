@@ -1,3 +1,10 @@
+jest.mock('../../services/aiKeyService', () => ({
+  readSavedKeyState: jest.fn(async () => ({ state: 'missing' })),
+}));
+jest.mock('../../models/userModel', () => ({
+  ...jest.requireActual('../../models/userModel'),
+  User: { findById: jest.fn(() => ({ select: () => ({ lean: async () => null }) })) },
+}));
 jest.mock('../../services/demoService', () => ({ isDemoAccount: jest.fn(async () => false) }));
 import express from 'express';
 import request from 'supertest';
@@ -219,4 +226,114 @@ it('keeps a demo account off the site hosted quota but allows its own key', asyn
     .send({ mode: 'hosted' });
   expect(own.status).toBe(200);
   expect(isDemoAccount).toHaveBeenCalledTimes(1);
+});
+
+describe('runs on the chosen bring-your-own-key provider (KAN-85)', () => {
+  const ownKey = 'test-provider-key-0123456789abcdef';
+  const lean = (value: unknown) => ({ select: () => ({ lean: async () => value }) }) as never;
+
+  it('uses a tab-only key and model from the request', async () => {
+    jest.mocked(runExecutor.execute).mockResolvedValueOnce({ id } as never);
+    const response = await request(app)
+      .post(`/api/runs/${id}/execute`)
+      .set(auth)
+      .set('X-AI-Provider', 'anthropic')
+      .set('X-AI-Provider-Key', ownKey)
+      .set('X-AI-Model', 'claude-haiku-5-5')
+      .send({ mode: 'hosted' });
+    expect(response.status).toBe(200);
+    expect(jest.mocked(runExecutor.execute).mock.calls[0][7]).toEqual({
+      ownProvider: { provider: 'anthropic', apiKey: ownKey, model: 'claude-haiku-5-5' },
+    });
+    expect(JSON.stringify(response.body)).not.toContain(ownKey);
+  });
+
+  it('falls back to the saved key and the model chosen in Settings', async () => {
+    const { readSavedKeyState } = jest.requireMock('../../services/aiKeyService') as {
+      readSavedKeyState: jest.Mock;
+    };
+    const { User } = jest.requireMock('../../models/userModel') as {
+      User: { findById: jest.Mock };
+    };
+    readSavedKeyState.mockResolvedValueOnce({ key: ownKey });
+    User.findById.mockReturnValueOnce(lean({ aiSettings: { provider: 'xai', model: 'grok-4' } }));
+    jest.mocked(runExecutor.execute).mockResolvedValueOnce({ id } as never);
+    const response = await request(app)
+      .post(`/api/runs/${id}/execute`)
+      .set(auth)
+      .set('X-AI-Provider', 'xai')
+      .send({ mode: 'hosted' });
+    expect(response.status).toBe(200);
+    expect(jest.mocked(runExecutor.execute).mock.calls[0][7]).toEqual({
+      ownProvider: { provider: 'xai', apiKey: ownKey, model: 'grok-4' },
+    });
+  });
+
+  it('says what is missing instead of running', async () => {
+    const missingKey = await request(app)
+      .post(`/api/runs/${id}/execute`)
+      .set(auth)
+      .set('X-AI-Provider', 'openai')
+      .send({ mode: 'hosted' });
+    // The refusal goes through the executor, after its ownership check, so it is audited.
+    expect(jest.mocked(runExecutor.execute).mock.calls[0][7]).toEqual({
+      ownProviderError: 'Add a ChatGPT key in Settings first',
+    });
+    const unknown = await request(app)
+      .post(`/api/runs/${id}/execute`)
+      .set(auth)
+      .set('X-AI-Provider', 'deepseek')
+      .send({ mode: 'hosted' });
+    expect(jest.mocked(runExecutor.execute).mock.calls[1][7]).toEqual({
+      ownProviderError: 'Choose a supported AI provider',
+    });
+    void missingKey;
+    void unknown;
+  });
+
+  it('says when a saved key can no longer be opened', async () => {
+    const { readSavedKeyState } = jest.requireMock('../../services/aiKeyService') as {
+      readSavedKeyState: jest.Mock;
+    };
+    readSavedKeyState.mockResolvedValueOnce({ state: 'unreadable' });
+    await request(app)
+      .post(`/api/runs/${id}/execute`)
+      .set(auth)
+      .set('X-AI-Provider', 'meta')
+      .send({ mode: 'hosted' });
+    expect(jest.mocked(runExecutor.execute).mock.calls[0][7]).toEqual({
+      ownProviderError: 'Your saved Muse key can no longer be opened. Save it again in Settings.',
+    });
+  });
+
+  it('follows the saved Settings choice when the page names no provider', async () => {
+    const { readSavedKeyState } = jest.requireMock('../../services/aiKeyService') as {
+      readSavedKeyState: jest.Mock;
+    };
+    const { User } = jest.requireMock('../../models/userModel') as {
+      User: { findById: jest.Mock };
+    };
+    jest.mocked(runExecutor.execute).mockResolvedValue({ id } as never);
+    // A saved provider choice is used even when the request does not name it.
+    readSavedKeyState.mockResolvedValueOnce({ key: ownKey });
+    User.findById.mockReturnValueOnce(
+      lean({ aiSettings: { provider: 'anthropic', model: 'claude-haiku-5-5' } }),
+    );
+    await request(app).post(`/api/runs/${id}/execute`).set(auth).send({ mode: 'hosted' });
+    expect(jest.mocked(runExecutor.execute).mock.calls[0][7]).toEqual({
+      ownProvider: { provider: 'anthropic', apiKey: ownKey, model: 'claude-haiku-5-5' },
+    });
+    // Simulation only in Settings refuses a hosted run.
+    User.findById.mockReturnValueOnce(lean({ aiSettings: { provider: 'simulation' } }));
+    await request(app).post(`/api/runs/${id}/execute`).set(auth).send({ mode: 'hosted' });
+    expect(jest.mocked(runExecutor.execute).mock.calls[1][7]).toEqual({
+      ownProviderError:
+        'Your AI setting is Simulation only. Change it in Settings to use a hosted model.',
+    });
+    // Free, or no choice yet, uses the site's free tier.
+    User.findById.mockReturnValueOnce(lean({ aiSettings: { provider: 'free' } }));
+    await request(app).post(`/api/runs/${id}/execute`).set(auth).send({ mode: 'hosted' });
+    expect(jest.mocked(runExecutor.execute).mock.calls[2][7]).toEqual({ providerKey: undefined });
+    jest.mocked(runExecutor.execute).mockReset();
+  });
 });

@@ -209,7 +209,8 @@ it('sends a visitor key only as a header, only for hosted runs (KAN-83)', async 
   const providerKey = 'test-provider-key-0123456789abcdef';
   fetchMock
     .mockResolvedValueOnce(json({ run: { id: 'hosted' } }))
-    .mockResolvedValueOnce(json({ run: { id: 'demo' } }));
+    .mockResolvedValueOnce(json({ run: { id: 'demo' } }))
+    .mockResolvedValueOnce(json({ run: { id: 'chosen' } }));
   await executeRun(token, 'run', 'hosted', false, undefined, 'draft', undefined, providerKey);
   const [, hosted] = fetchMock.mock.calls[0];
   expect(hosted.headers['X-AI-Provider-Key']).toBe(providerKey);
@@ -217,4 +218,13 @@ it('sends a visitor key only as a header, only for hosted runs (KAN-83)', async 
   expect(JSON.parse(hosted.body)).toEqual({ mode: 'hosted', includeProject: false });
   await executeRun(token, 'run', 'demo', false, undefined, 'draft', undefined, providerKey);
   expect(fetchMock.mock.calls[1][1].headers['X-AI-Provider-Key']).toBeUndefined();
+  // A chosen provider sends its name and model, and a key only when it is kept in the tab.
+  await executeRun(token, 'run', 'hosted', false, undefined, 'draft', undefined, {
+    provider: 'openai',
+    model: 'gpt-a',
+  });
+  const chosen = fetchMock.mock.calls[2][1].headers;
+  expect(chosen['X-AI-Provider']).toBe('openai');
+  expect(chosen['X-AI-Model']).toBe('gpt-a');
+  expect(chosen['X-AI-Provider-Key']).toBeUndefined();
 });

@@ -9,7 +9,10 @@ export type ProviderErrorCode =
   | 'TIMEOUT'
   | 'BUSY'
   | 'RATE_LIMITED'
-  | 'KEY_REJECTED';
+  | 'KEY_REJECTED'
+  | 'MODEL_UNAVAILABLE'
+  | 'NO_CREDIT'
+  | 'CUT_OFF';
 
 const errorMessages: Record<ProviderErrorCode, string> = {
   DISABLED: 'AI execution is disabled',
@@ -23,6 +26,9 @@ const errorMessages: Record<ProviderErrorCode, string> = {
   BUSY: 'AI provider still has an unfinished request',
   RATE_LIMITED: 'AI provider rate limit reached',
   KEY_REJECTED: 'AI provider rejected the request or key',
+  MODEL_UNAVAILABLE: 'AI provider does not offer that model to this key',
+  NO_CREDIT: 'AI provider account has no credit or billing set up',
+  CUT_OFF: 'AI provider stopped before the answer was finished',
 };
 
 export class AIProviderError extends Error {
