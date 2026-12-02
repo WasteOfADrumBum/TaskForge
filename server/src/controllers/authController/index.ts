@@ -95,7 +95,8 @@ export const login = async (req: Request, res: Response) => {
   try {
     const user = await findUserByEmail(email);
 
-    if (!user) {
+    // An account made with Google or GitHub has no password until the owner sets one.
+    if (!user || !user.password) {
       return res.status(401).json({ message: 'Invalid credentials' });
     }
 

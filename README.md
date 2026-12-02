@@ -105,6 +105,8 @@ Full details, including the auth, deployment, and CI flows, are in [docs/archite
 5. A response that arrives after the user has logged out or logged in again is discarded, so an old request can never sign out a new session.
 6. Protected pages also check the token's expiry before rendering. This is a UX check only; the server is always the authority.
 
+People can also sign in with Google or GitHub once the owner turns them on (see the [release runbook](docs/release-runbook.md#turn-on-google-and-github-sign-in)). That flow runs on TaskForge's own server and ends with the same JWT; an account made that way has no password until its owner sets one through "Forgot password?". Settings › Sign-in methods connects or disconnects them.
+
 Logout is stateless: the client discards the token, and there is no refresh token. Completing a password reset signs out every earlier session: tokens carry the account's session version, and the server rejects one older than the account's current version.
 
 ## Testing and quality
@@ -170,22 +172,27 @@ npm --workspace server run seed:demo   # needs MONGO_URI, DEMO_EMAIL, DEMO_PASSW
 
 **Server** (`server/.env`, see [`.env.example`](server/.env.example)):
 
-| Variable          | Required   | Purpose                                                                                                       |
-| ----------------- | ---------- | ------------------------------------------------------------------------------------------------------------- |
-| `MONGO_URI`       | Yes        | MongoDB connection string                                                                                     |
-| `JWT_SECRET`      | Yes        | Secret used to sign and verify JWTs                                                                           |
-| `PORT`            | No         | API port (default `5000`)                                                                                     |
-| `CLIENT_ORIGIN`   | No         | Comma-separated CORS allowlist (default `http://localhost:5173`)                                              |
-| `AI_PROVIDER`     | No         | Server provider selection; production stays disabled; simulation requires explicit selection                  |
-| `OLLAMA_MODEL`    | Local only | Installed local model name; no automatic pull or hosted fallback                                              |
-| `OLLAMA_BASE_URL` | Local only | Loopback model service (default `http://127.0.0.1:11434`)                                                     |
-| `GEMINI_API_KEY`  | No         | Site key for free mode's hosted model (Google Gemini API free tier); without it, only visitors' own keys work |
-| `GEMINI_MODEL`    | No         | Gemini model id for hosted runs (default `gemini-3.1-flash-lite`)                                             |
-| `APP_URL`         | No         | Public site address used in reset links (https); reset email is off without it                                |
-| `EMAIL_FROM`      | No         | Sender for reset email, e.g. `TaskForge <no-reply@example.com>`                                               |
-| `RESEND_API_KEY`  | No         | Resend API key for reset email; reset email is off without it                                                 |
-| `DEMO_EMAIL`      | Seed only  | Demo account email for `seed:demo`                                                                            |
-| `DEMO_PASSWORD`   | Seed only  | Demo account password for `seed:demo`                                                                         |
+| Variable               | Required   | Purpose                                                                                                       |
+| ---------------------- | ---------- | ------------------------------------------------------------------------------------------------------------- |
+| `MONGO_URI`            | Yes        | MongoDB connection string                                                                                     |
+| `JWT_SECRET`           | Yes        | Secret used to sign and verify JWTs                                                                           |
+| `PORT`                 | No         | API port (default `5000`)                                                                                     |
+| `CLIENT_ORIGIN`        | No         | Comma-separated CORS allowlist (default `http://localhost:5173`)                                              |
+| `AI_PROVIDER`          | No         | Server provider selection; production stays disabled; simulation requires explicit selection                  |
+| `OLLAMA_MODEL`         | Local only | Installed local model name; no automatic pull or hosted fallback                                              |
+| `OLLAMA_BASE_URL`      | Local only | Loopback model service (default `http://127.0.0.1:11434`)                                                     |
+| `GEMINI_API_KEY`       | No         | Site key for free mode's hosted model (Google Gemini API free tier); without it, only visitors' own keys work |
+| `GEMINI_MODEL`         | No         | Gemini model id for hosted runs (default `gemini-3.1-flash-lite`)                                             |
+| `APP_URL`              | No         | Public site address (https) used in reset links and as the return page after Google or GitHub sign-in         |
+| `EMAIL_FROM`           | No         | Sender for reset email, e.g. `TaskForge <no-reply@example.com>`                                               |
+| `RESEND_API_KEY`       | No         | Resend API key for reset email; reset email is off without it                                                 |
+| `OAUTH_CALLBACK_BASE`  | No         | Public API address (https) that Google and GitHub send people back to; sign-in with them is off without it    |
+| `GOOGLE_CLIENT_ID`     | No         | Google OAuth client ID; "Continue with Google" is off without it and its secret                               |
+| `GOOGLE_CLIENT_SECRET` | No         | Google OAuth client secret                                                                                    |
+| `GITHUB_CLIENT_ID`     | No         | GitHub OAuth app client ID; "Continue with GitHub" is off without it and its secret                           |
+| `GITHUB_CLIENT_SECRET` | No         | GitHub OAuth app client secret                                                                                |
+| `DEMO_EMAIL`           | Seed only  | Demo account email for `seed:demo`                                                                            |
+| `DEMO_PASSWORD`        | Seed only  | Demo account password for `seed:demo`                                                                         |
 
 **Client** (`client/.env`, see [`.env.example`](client/.env.example)):
 

@@ -11,6 +11,8 @@ type TimingOptions = {
   forgotAccountWindowMs?: number;
   forgotCapacityWindowMs?: number;
   resetCapacityWindowMs?: number;
+  oauthCapacityWindowMs?: number;
+  oauthStartCapacityWindowMs?: number;
 };
 
 // Render's exact forwarded-header trust boundary is not established. Account keys
@@ -88,6 +90,20 @@ export const createAuthRateLimiters = (timings: TimingOptions = {}) => {
     // Tokens carry 256 bits, so guessing is infeasible; this only bounds request volume.
     resetPassword: [
       make('reset-capacity', timings.resetCapacityWindowMs ?? 15 * MINUTE, 30, () => 'capacity'),
+    ],
+    // Google and GitHub sign-in: state, PKCE and 256-bit tickets stop guessing; these bound volume.
+    // Starting a flow costs no database work, so it has its own bucket and cannot use up the one
+    // that finishing sign-ins depends on.
+    oauthStart: [
+      make(
+        'oauth-start-capacity',
+        timings.oauthStartCapacityWindowMs ?? 15 * MINUTE,
+        300,
+        () => 'capacity',
+      ),
+    ],
+    oauth: [
+      make('oauth-capacity', timings.oauthCapacityWindowMs ?? 15 * MINUTE, 300, () => 'capacity'),
     ],
     shutdown: () => stores.forEach((store) => store.shutdown()),
   };

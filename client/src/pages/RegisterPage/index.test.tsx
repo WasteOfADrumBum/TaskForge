@@ -6,6 +6,9 @@ import { store } from '../../redux/store';
 import { clearAuth } from '../../redux/slices/authSlice';
 import { renderApp, stubTaskApi } from '../../test/renderApp';
 
+// These tests count this page's own requests; provider buttons have their own tests.
+vi.mock('../../components/auth/OAuthButtons', () => ({ default: () => null }));
+
 vi.mock('../../components/ui/toaster', () => ({ toaster: { create: vi.fn() } }));
 
 afterEach(() => {

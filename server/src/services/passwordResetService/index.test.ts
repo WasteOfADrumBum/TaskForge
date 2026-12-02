@@ -5,7 +5,9 @@ jest.mock('../../models/passwordResetModel', () => ({
     findOneAndDelete: jest.fn(),
   },
 }));
-jest.mock('../../models/userModel', () => ({ User: { findByIdAndUpdate: jest.fn() } }));
+jest.mock('../../models/userModel', () => ({
+  User: { findByIdAndUpdate: jest.fn(), updateOne: jest.fn() },
+}));
 
 import { PasswordReset } from '../../models/passwordResetModel';
 import { User } from '../../models/userModel';
@@ -68,9 +70,16 @@ describe('passwordResetService', () => {
     await expect(setUserPassword('u1', 'hash')).resolves.toBe(true);
     expect(User.findByIdAndUpdate).toHaveBeenCalledWith('u1', {
       password: 'hash',
+      emailVerified: true,
       $inc: { tokenVersion: 1 },
     });
     expect(PasswordReset.deleteMany).toHaveBeenCalledWith({ user: 'u1' });
+    // Google/GitHub connected to a never-verified account (possibly by whoever registered the
+    // address) are removed when the real owner proves the inbox.
+    expect(User.updateOne).toHaveBeenCalledWith(
+      { _id: 'u1', emailVerified: { $ne: true } },
+      { $set: { identities: [] } },
+    );
     jest.mocked(User.findByIdAndUpdate).mockResolvedValueOnce(null);
     await expect(setUserPassword('gone', 'hash')).resolves.toBe(false);
   });

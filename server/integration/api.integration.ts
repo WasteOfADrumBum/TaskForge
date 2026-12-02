@@ -99,7 +99,7 @@ it('persists hashed passwords and returns valid user-scoped JWTs', async () => {
   const user = await User.findById(aliceId).lean();
   expect(user?.email).toBe('alice@taskforge-qa.example');
   expect(user?.password).not.toBe(password);
-  expect(await bcrypt.compare(password, user!.password)).toBe(true);
+  expect(await bcrypt.compare(password, user!.password!)).toBe(true);
   expect(jwt.verify(aliceToken, process.env.JWT_SECRET!)).toMatchObject({ id: aliceId });
   expect(jwt.verify(bobToken, process.env.JWT_SECRET!)).toMatchObject({ id: bobId });
 });

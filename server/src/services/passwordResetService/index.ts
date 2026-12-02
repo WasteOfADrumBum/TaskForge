@@ -49,9 +49,14 @@ export const consumePasswordResetToken = async (token: string, now = new Date())
 };
 
 export const setUserPassword = async (userId: string, passwordHash: string) => {
+  // An account that never proved its email may have had Google or GitHub connected by whoever
+  // registered the address. The reset proves the real owner, so those connections are removed.
+  await User.updateOne({ _id: userId, emailVerified: { $ne: true } }, { $set: { identities: [] } });
   // Bumping tokenVersion signs out every session issued before the reset (KAN-82).
   const updated = await User.findByIdAndUpdate(userId, {
     password: passwordHash,
+    // The reset link reached this inbox, so the address is now proven (lets Google/GitHub link).
+    emailVerified: true,
     $inc: { tokenVersion: 1 },
   });
   await PasswordReset.deleteMany({ user: userId });
