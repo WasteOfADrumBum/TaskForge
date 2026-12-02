@@ -205,3 +205,16 @@ it('keeps an explicitly selected ordinary draft body compatible with existing ca
     includeProject: false,
   });
 });
+it('sends a visitor key only as a header, only for hosted runs (KAN-83)', async () => {
+  const providerKey = 'test-provider-key-0123456789abcdef';
+  fetchMock
+    .mockResolvedValueOnce(json({ run: { id: 'hosted' } }))
+    .mockResolvedValueOnce(json({ run: { id: 'demo' } }));
+  await executeRun(token, 'run', 'hosted', false, undefined, 'draft', undefined, providerKey);
+  const [, hosted] = fetchMock.mock.calls[0];
+  expect(hosted.headers['X-AI-Provider-Key']).toBe(providerKey);
+  expect(hosted.body).not.toContain(providerKey);
+  expect(JSON.parse(hosted.body)).toEqual({ mode: 'hosted', includeProject: false });
+  await executeRun(token, 'run', 'demo', false, undefined, 'draft', undefined, providerKey);
+  expect(fetchMock.mock.calls[1][1].headers['X-AI-Provider-Key']).toBeUndefined();
+});

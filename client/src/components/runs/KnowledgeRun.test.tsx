@@ -150,6 +150,8 @@ it('preselects the knowledge workflow from Ask, offers no simulation and execute
       false,
       expect.any(AbortSignal),
       'knowledge',
+      undefined,
+      undefined,
     ),
   );
 });

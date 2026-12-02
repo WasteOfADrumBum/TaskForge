@@ -9,6 +9,12 @@ import {
   type EmbeddingIdentity,
 } from './embedding';
 import { createOllamaAdapter, readOllamaConfiguration } from './ollama';
+import {
+  createGeminiAdapter,
+  isGeminiKeyShape,
+  readGeminiModel,
+  readSiteGeminiConfiguration,
+} from './gemini';
 
 export { AIProviderError, type ProviderErrorCode } from './errors';
 
@@ -254,6 +260,17 @@ const createDemoProvider = () =>
     structuredOutput: async () => ({ summary: DEMO_SUMMARY, simulated: true }),
   });
 
+export interface HostedStatus {
+  provider: 'gemini';
+  // True when the server has its own free-tier key (GEMINI_API_KEY). Never the key itself.
+  siteKey: boolean;
+  // Visitors can always bring their own key for one run at a time.
+  ownKeySupported: true;
+  model: string | null;
+  reason: 'configured' | 'no_site_key' | 'invalid_configuration';
+  capabilities: Readonly<ProviderCapabilities>;
+}
+
 export interface ProviderStatus {
   configuredProvider: 'disabled' | 'demo' | 'ollama' | 'invalid';
   defaultMode: 'disabled' | 'local';
@@ -262,7 +279,30 @@ export interface ProviderStatus {
   demoSupported: true;
   capabilities: Readonly<ProviderCapabilities>;
   simulationCapabilities: Readonly<ProviderCapabilities>;
+  hosted: HostedStatus;
 }
+
+// Hosted runs use chat and structured output only; grounded knowledge needs local embeddings.
+const hostedCapabilities = supportedCapabilities;
+
+export const getHostedStatus = (env: NodeJS.ProcessEnv = process.env): HostedStatus => {
+  let model: string | null = null;
+  let reason: HostedStatus['reason'] = 'no_site_key';
+  try {
+    model = readGeminiModel(env.GEMINI_MODEL);
+    if (readSiteGeminiConfiguration(env)) reason = 'configured';
+  } catch {
+    reason = 'invalid_configuration';
+  }
+  return {
+    provider: 'gemini',
+    siteKey: reason === 'configured',
+    ownKeySupported: true,
+    model,
+    reason,
+    capabilities: hostedCapabilities,
+  };
+};
 
 // Never echo unknown configuration values: they could contain URLs or credentials.
 export const getProviderStatus = (configuredProvider = process.env.AI_PROVIDER): ProviderStatus => {
@@ -293,7 +333,20 @@ export const getProviderStatus = (configuredProvider = process.env.AI_PROVIDER):
       ? Object.freeze({ ...supportedCapabilities, embeddings: readEmbeddingModel() !== undefined })
       : disabledCapabilities,
     simulationCapabilities: supportedCapabilities,
+    hosted: getHostedStatus(),
   };
+};
+
+// Hosted mode (KAN-83). With ownKey, the visitor's key is used for this one provider instance
+// and is never stored; without it, the site's own free-tier key from the environment is used.
+export const resolveHostedProvider = (ownKey?: string): AIProvider => {
+  if (ownKey !== undefined) {
+    if (!isGeminiKeyShape(ownKey)) throw new AIProviderError('INVALID_REQUEST');
+    return createAIProvider(createGeminiAdapter({ apiKey: ownKey, model: readGeminiModel() }));
+  }
+  const site = readSiteGeminiConfiguration();
+  if (!site) throw new AIProviderError('DISABLED');
+  return createAIProvider(createGeminiAdapter(site));
 };
 
 export const resolveConfiguredProvider = (

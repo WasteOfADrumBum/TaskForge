@@ -70,6 +70,12 @@ const executionError = (res: Response, error: unknown) => {
     return res.status(503).json({ message: error.message });
   return res.status(503).json({ message: 'Run execution is temporarily unavailable' });
 };
+export const PROVIDER_KEY_HEADER = 'x-ai-provider-key';
+const readProviderKeyHeader = (req: Request): unknown => {
+  const value = req.headers[PROVIDER_KEY_HEADER];
+  // A missing or empty header means the site's own configuration; anything else is checked later.
+  return value === undefined || value === '' ? undefined : value;
+};
 export const executeRunGuard = async (req: Request, res: Response) => {
   const controller = new AbortController();
   const disconnected = () => {
@@ -102,12 +108,12 @@ export const executeRunGuard = async (req: Request, res: Response) => {
           ? 'draft'
           : (body as Record<string, unknown>).workflow
         : 'draft',
-      ...(body &&
-      typeof body === 'object' &&
-      !Array.isArray(body) &&
-      (body as Record<string, unknown>).researchSources !== undefined
-        ? ([(body as Record<string, unknown>).researchSources] as const)
-        : []),
+      body && typeof body === 'object' && !Array.isArray(body)
+        ? (body as Record<string, unknown>).researchSources
+        : undefined,
+      // A visitor's own hosted-model key travels only in this header, for this one run. It is
+      // passed straight to the executor and is never stored, logged or echoed (KAN-83).
+      { providerKey: readProviderKeyHeader(req) },
     );
     if (!res.destroyed && !res.writableEnded) return res.json({ run });
   } catch (error) {

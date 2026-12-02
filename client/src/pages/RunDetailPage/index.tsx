@@ -22,8 +22,10 @@ import {
   type RunProviderStatus,
   type ReviewDecision,
   type RunWorkflow,
+  type RunExecutionMode,
 } from '../../types/run';
 import { SessionExpiredError } from '../../utils/session';
+import { HOSTED_DATA_NOTICE, readProviderKey } from '../../utils/providerKey';
 import { RunSection, RunStatusBadge, RunText, runDate } from '../../components/runs/RunDisplay';
 
 function DetailContent({
@@ -50,7 +52,9 @@ function DetailContent({
   const [refreshRequired, setRefreshRequired] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [loaded, setLoaded] = useState(false);
-  const [mode, setMode] = useState<'' | 'demo' | 'local'>('');
+  const [mode, setMode] = useState<'' | 'demo' | 'local' | 'hosted'>('');
+  // Read once per visit: the key is managed on the Settings page and kept only in this tab.
+  const [ownKey] = useState(readProviderKey);
   const [workflow, setWorkflow] = useState<RunWorkflow>(askedKnowledge ? 'knowledge' : 'draft');
   const [sourceTitle, setSourceTitle] = useState('');
   const [sourceText, setSourceText] = useState('');
@@ -129,6 +133,11 @@ function DetailContent({
   };
   const localSupported = provider?.defaultMode === 'local' && provider.capabilities.chat === true;
   const knowledgeSupported = groundedAvailability(provider).available;
+  const hostedSiteKey = provider?.hosted?.siteKey === true;
+  // Hosted drafts use the visitor's own key when one is saved, otherwise the site's key.
+  // A saved key works even when the status read failed; the site key needs a confirmed status.
+  const hostedSupported =
+    workflow !== 'knowledge' && (!!ownKey || (hostedSiteKey && !providerError));
   const grounded = parseGroundedRun(run);
   // Knowledge drafts are local-only on the server; simulation is never offered for them.
   const knowledgeBlocked = workflow === 'knowledge' && (mode !== 'local' || !knowledgeSupported);
@@ -141,7 +150,8 @@ function DetailContent({
         !mode ||
         invalidSource ||
         knowledgeBlocked ||
-        (mode === 'local' && !localSupported))
+        (mode === 'local' && !localSupported) ||
+        (mode === 'hosted' && !hostedSupported))
     )
       return;
     if (action === 'cancel' && run.status !== 'queued' && run.status !== 'running') return;
@@ -164,29 +174,39 @@ function DetailContent({
     setSuccess(null);
     try {
       if (action === 'execute') {
+        const selected = mode as RunExecutionMode;
+        const hostedKey = selected === 'hosted' && ownKey ? ownKey : undefined;
         if (workflow === 'draft')
-          await executeRun(token, id, mode as 'demo' | 'local', includeProject, request.signal);
+          await executeRun(
+            token,
+            id,
+            selected,
+            includeProject,
+            request.signal,
+            'draft',
+            undefined,
+            hostedKey,
+          );
         else
           await executeRun(
             token,
             id,
-            mode as 'demo' | 'local',
+            selected,
             includeProject,
             request.signal,
             workflow,
-            ...(workflow === 'research'
-              ? ([
-                  sourceText.trim()
-                    ? [
-                        {
-                          title: sourceTitle.trim() || 'Supplied excerpt',
-                          text: sourceText,
-                          ...(sourceUrl.trim() && { referenceUrl: sourceUrl.trim() }),
-                        },
-                      ]
-                    : [],
-                ] as const)
-              : []),
+            workflow === 'research'
+              ? sourceText.trim()
+                ? [
+                    {
+                      title: sourceTitle.trim() || 'Supplied excerpt',
+                      text: sourceText,
+                      ...(sourceUrl.trim() && { referenceUrl: sourceUrl.trim() }),
+                    },
+                  ]
+                : []
+              : undefined,
+            hostedKey,
           );
       } else if (action === 'cancel') await cancelRun(token, id, request.signal);
       else await reviewRunDraft(token, run, action, note, request.signal);
@@ -327,6 +347,11 @@ function DetailContent({
                 <p className="os-m-0">Simulation: canned output, no model called.</p>
               )}
               {run.executionMode === 'local' && <p className="os-m-0">Local inference draft.</p>}
+              {run.executionMode === 'hosted' && (
+                <p className="os-m-0">
+                  Hosted model draft (Google Gemini API). Review it before approving.
+                </p>
+              )}
               <p className="os-text-muted os-m-0">
                 Approval records a decision; it does not apply content to tasks.
               </p>
@@ -384,7 +409,8 @@ function DetailContent({
                     onChange={(event) => {
                       const next = event.target.value as RunWorkflow;
                       setWorkflow(next);
-                      if (next === 'knowledge' && mode === 'demo') setMode('');
+                      if (next === 'knowledge' && (mode === 'demo' || mode === 'hosted'))
+                        setMode('');
                     }}
                   >
                     <option value="draft">Task draft</option>
@@ -435,7 +461,24 @@ function DetailContent({
                     </Field>
                   </Stack>
                 )}
-                <Field id="run-mode" label="Execution mode" disabled={blocked}>
+                <Field
+                  id="run-mode"
+                  label="Execution mode"
+                  disabled={blocked}
+                  hint={
+                    workflow === 'knowledge'
+                      ? 'Grounded answers run only on a developer-local model.'
+                      : hostedSupported
+                        ? ownKey
+                          ? 'Available here: simulation and a hosted model using the key you saved in Settings for this tab.'
+                          : 'Available here: simulation and a hosted model on this site’s free-tier key (limited runs per hour).'
+                        : providerError
+                          ? 'Only simulation is available: this site’s AI status could not be loaded and you have not saved your own key.'
+                          : provider
+                            ? 'Only simulation is available here: this site has no hosted model key and you have not saved your own.'
+                            : 'Checking which AI modes are available…'
+                  }
+                >
                   <Select
                     value={mode}
                     disabled={blocked}
@@ -445,9 +488,24 @@ function DetailContent({
                     {workflow !== 'knowledge' && (
                       <option value="demo">Simulation — canned output, no model</option>
                     )}
+                    {hostedSupported && (
+                      <option value="hosted">
+                        {ownKey
+                          ? 'Hosted model — Google Gemini, your key'
+                          : 'Hosted model — Google Gemini, free tier'}
+                      </option>
+                    )}
                     {localSupported && <option value="local">Local inference draft</option>}
                   </Select>
                 </Field>
+                {workflow !== 'knowledge' && !ownKey && (provider || providerError) && (
+                  <p className="os-text-muted os-m-0">
+                    You can add your own Google Gemini key in{' '}
+                    <RouterLink to="/settings">Settings</RouterLink> to run hosted drafts on your
+                    own free quota.
+                  </p>
+                )}
+                {mode === 'hosted' && <p className="os-text-muted os-m-0">{HOSTED_DATA_NOTICE}</p>}
                 {localSupported && (
                   <p className="os-text-muted os-m-0">
                     Local inference is configured; availability has not been verified. Execution can
@@ -495,7 +553,8 @@ function DetailContent({
                     knowledgeBlocked ||
                     (mode === 'local' &&
                       (!localSupported ||
-                        (workflow !== 'draft' && !provider?.capabilities.structuredOutput)))
+                        (workflow !== 'draft' && !provider?.capabilities.structuredOutput))) ||
+                    (mode === 'hosted' && !hostedSupported)
                   }
                   onClick={() => void change('execute')}
                 >

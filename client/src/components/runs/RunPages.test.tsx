@@ -224,6 +224,9 @@ it('requires explicit mode and project context defaults off; configured local ca
       'demo',
       false,
       expect.any(AbortSignal),
+      'draft',
+      undefined,
+      undefined,
     ),
   );
   expect(api.executeRun).toHaveBeenCalledTimes(1);
@@ -427,6 +430,8 @@ it('selects Chief of Staff explicitly and keeps its proposal advisory until exac
     false,
     expect.any(AbortSignal),
     'chief-of-staff',
+    undefined,
+    undefined,
   );
   vi.mocked(api.getRun).mockResolvedValue(
     run({
@@ -464,4 +469,106 @@ it('blocks local Chief workflow when structured output is unsupported without fa
   expect(api.executeRun).not.toHaveBeenCalled();
   await user.selectOptions(screen.getByLabelText('Run workflow'), 'draft');
   expect(screen.getByRole('button', { name: 'Execute draft' })).toBeEnabled();
+});
+const hostedStatus = (siteKey: boolean) => ({
+  defaultMode: 'disabled' as const,
+  available: false as const,
+  capabilities: { chat: false, structuredOutput: false, embeddings: false },
+  hosted: {
+    provider: 'gemini' as const,
+    siteKey,
+    ownKeySupported: true as const,
+    model: 'gemini-3.1-flash-lite',
+    reason: siteKey ? ('configured' as const) : ('no_site_key' as const),
+    capabilities: { chat: true, structuredOutput: true, embeddings: false },
+  },
+});
+it('offers the site free-tier hosted model, labels it and warns about data use (KAN-83)', async () => {
+  vi.mocked(api.getRun).mockResolvedValue(
+    run({ status: 'queued', result: null, executionMode: null }),
+  );
+  vi.mocked(api.getRunProviderStatus).mockResolvedValue(hostedStatus(true));
+  const user = userEvent.setup();
+  show();
+  const select = await screen.findByLabelText('Execution mode');
+  await waitFor(() =>
+    expect(screen.getByRole('option', { name: /Google Gemini, free tier/ })).toBeInTheDocument(),
+  );
+  expect(select).toHaveAccessibleDescription(/site’s free-tier key/);
+  expect(select).toHaveValue('');
+  await user.selectOptions(select, 'hosted');
+  expect(screen.getByText(/may use that content to improve its products/)).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Execute draft' }));
+  await waitFor(() =>
+    expect(api.executeRun).toHaveBeenCalledWith(
+      'run-token',
+      'run-1',
+      'hosted',
+      false,
+      expect.any(AbortSignal),
+      'draft',
+      undefined,
+      undefined,
+    ),
+  );
+});
+it('uses a key saved for this tab and sends it only with the hosted run', async () => {
+  const providerKey = 'test-provider-key-0123456789abcdef';
+  sessionStorage.setItem('taskforge.aiProviderKey', providerKey);
+  vi.mocked(api.getRun).mockResolvedValue(
+    run({ status: 'queued', result: null, executionMode: null }),
+  );
+  vi.mocked(api.getRunProviderStatus).mockResolvedValue(hostedStatus(false));
+  const user = userEvent.setup();
+  show();
+  const select = await screen.findByLabelText('Execution mode');
+  await waitFor(() =>
+    expect(screen.getByRole('option', { name: /Google Gemini, your key/ })).toBeInTheDocument(),
+  );
+  await user.selectOptions(select, 'hosted');
+  await user.click(screen.getByRole('button', { name: 'Execute draft' }));
+  await waitFor(() =>
+    expect(api.executeRun).toHaveBeenCalledWith(
+      'run-token',
+      'run-1',
+      'hosted',
+      false,
+      expect.any(AbortSignal),
+      'draft',
+      undefined,
+      providerKey,
+    ),
+  );
+  sessionStorage.clear();
+});
+it('says only simulation is available when there is no hosted key, and points to Settings', async () => {
+  vi.mocked(api.getRun).mockResolvedValue(
+    run({ status: 'queued', result: null, executionMode: null }),
+  );
+  vi.mocked(api.getRunProviderStatus).mockResolvedValue(hostedStatus(false));
+  show();
+  const select = await screen.findByLabelText('Execution mode');
+  await waitFor(() => expect(select).toHaveAccessibleDescription(/Only simulation is available/));
+  expect(screen.queryByRole('option', { name: /Google Gemini/ })).not.toBeInTheDocument();
+  expect(screen.getByRole('option', { name: /Simulation/ })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
+});
+it('labels a recorded hosted draft as a hosted model draft', async () => {
+  vi.mocked(api.getRun).mockResolvedValue(run({ executionMode: 'hosted' }));
+  show();
+  await ready();
+  expect(screen.getByText(/Hosted model draft \(Google Gemini API\)/)).toBeInTheDocument();
+});
+it('still offers hosted on a saved key when the AI status cannot be loaded', async () => {
+  sessionStorage.setItem('taskforge.aiProviderKey', 'test-provider-key-0123456789abcdef');
+  vi.mocked(api.getRun).mockResolvedValue(
+    run({ status: 'queued', result: null, executionMode: null }),
+  );
+  vi.mocked(api.getRunProviderStatus).mockRejectedValue(new Error('Capability unavailable'));
+  show();
+  await screen.findByLabelText('Execution mode');
+  await waitFor(() =>
+    expect(screen.getByRole('option', { name: /Google Gemini, your key/ })).toBeInTheDocument(),
+  );
+  sessionStorage.clear();
 });

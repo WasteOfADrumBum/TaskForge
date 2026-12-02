@@ -1,5 +1,6 @@
 import type { AppDispatch } from '../redux/store';
 import { sessionExpired, SESSION_EXPIRED_MESSAGE } from '../redux/slices/authSlice';
+import { clearProviderKey } from './providerKey';
 
 export { SESSION_EXPIRED_MESSAGE };
 
@@ -30,5 +31,6 @@ export const isTokenExpired = (token: string): boolean => {
 
 export const expireSession = (dispatch: AppDispatch) => {
   localStorage.removeItem('token');
+  clearProviderKey();
   dispatch(sessionExpired());
 };

@@ -7,7 +7,9 @@ export type ProviderErrorCode =
   | 'UNSUPPORTED'
   | 'CANCELLED'
   | 'TIMEOUT'
-  | 'BUSY';
+  | 'BUSY'
+  | 'RATE_LIMITED'
+  | 'KEY_REJECTED';
 
 const errorMessages: Record<ProviderErrorCode, string> = {
   DISABLED: 'AI execution is disabled',
@@ -19,6 +21,8 @@ const errorMessages: Record<ProviderErrorCode, string> = {
   CANCELLED: 'AI request was cancelled',
   TIMEOUT: 'AI request deadline exceeded',
   BUSY: 'AI provider still has an unfinished request',
+  RATE_LIMITED: 'AI provider rate limit reached',
+  KEY_REJECTED: 'AI provider rejected the request or key',
 };
 
 export class AIProviderError extends Error {

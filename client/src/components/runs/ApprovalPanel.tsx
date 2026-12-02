@@ -193,7 +193,9 @@ function ApprovalPanelContent({ agentId }: { agentId: string }) {
           <p className="os-font-medium os-m-0">
             {selected.executionMode === 'demo'
               ? 'Simulation: canned output, no model called.'
-              : 'Local inference draft.'}
+              : selected.executionMode === 'hosted'
+                ? 'Hosted model draft (Google Gemini API).'
+                : 'Local inference draft.'}
           </p>
           <div>
             <h3 className="os-text-sm os-font-semibold os-m-0">Requested work</h3>

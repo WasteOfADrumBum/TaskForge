@@ -26,13 +26,16 @@ describe('Settings honest controls and theme accessibility', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent),
-    ).toEqual(['Appearance', 'Account', 'Danger Zone']);
+    ).toEqual(['Appearance', 'AI provider', 'Account', 'Danger Zone']);
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
       'System',
       'Light',
       'Dark',
+      'Save key for this tab',
     ]);
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
+      'https://aistudio.google.com/apikey',
+    ]);
     for (const name of ['Account', 'Danger Zone']) {
       const section = within(screen.getByRole('heading', { level: 2, name }).parentElement!);
       expect(section.getByText(/planned/i)).toBeInTheDocument();

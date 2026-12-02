@@ -71,7 +71,7 @@ const lifecycle = (
   from: 'queued' | 'running' | 'awaiting-approval' | null,
   to: 'queued' | 'running' | 'awaiting-approval' | 'approved' | 'rejected' | 'failed',
   version: number,
-  mode: 'demo' | 'local' | null = null,
+  mode: 'demo' | 'local' | 'hosted' | null = null,
   reason:
     'expired' | 'interrupted' | 'cancelled' | 'provider-error' | 'permission-denied' | null = null,
 ) => ({ id: randomUUID(), at: new Date(), actor: owner, kind, from, to, version, mode, reason });
@@ -139,7 +139,7 @@ export const claimRun = async (
   version: number,
   workMs = 120000,
   now = new Date(),
-  mode: 'demo' | 'local' | null = null,
+  mode: 'demo' | 'local' | 'hosted' | null = null,
   includeProject = false,
   workflow: RunWorkflow = 'draft',
   researchSources?: readonly SuppliedResearchSource[],
@@ -147,7 +147,7 @@ export const claimRun = async (
   assertVersion(version);
   if (!RUN_WORKFLOWS.includes(workflow) || (workflow !== 'draft' && mode === null))
     throw new RunInputError(400, 'Invalid run workflow');
-  if (mode !== null && !['demo', 'local'].includes(mode))
+  if (mode !== null && !['demo', 'local', 'hosted'].includes(mode))
     throw new RunInputError(400, 'Invalid execution mode');
   if (!Number.isInteger(workMs) || workMs < 1 || workMs > 120000 || !Number.isFinite(now.getTime()))
     throw new RunInputError(400, 'Invalid run deadline');

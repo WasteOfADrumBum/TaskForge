@@ -45,7 +45,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const hasRemote = (value: Record<string, unknown>) =>
   ['remote_model', 'remote_host'].some((key) => value[key] !== undefined && value[key] !== '');
 
-const readJson = async (
+export const readJson = async (
   response: Response,
   signal: AbortSignal,
 ): Promise<Record<string, unknown>> => {
