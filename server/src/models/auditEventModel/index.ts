@@ -46,9 +46,8 @@ const auditEventSchema = new Schema(
   { strict: 'throw' },
 );
 // Append-only application model. Direct database administrators remain outside this boundary.
-auditEventSchema.pre('save', function (next) {
-  if (!this.isNew) return next(new Error('Audit events are append-only'));
-  next();
+auditEventSchema.pre('save', function () {
+  if (!this.isNew) throw new Error('Audit events are append-only');
 });
 for (const operation of [
   'updateOne',
