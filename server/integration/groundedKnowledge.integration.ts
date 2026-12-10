@@ -60,8 +60,8 @@ const fixture = async (permission = true, projectScope = false) => {
     permissions: [
       'task.read',
       'artifact.draft',
-      ...(permission ? ['knowledge.read'] : []),
-      ...(projectScope ? ['project.read'] : []),
+      ...(permission ? (['knowledge.read'] as const) : []),
+      ...(projectScope ? (['project.read'] as const) : []),
     ],
   });
   const project = projectScope ? await Project.create({ owner, name: 'Grounded project' }) : null;
