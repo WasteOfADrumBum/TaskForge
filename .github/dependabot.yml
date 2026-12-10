@@ -1,0 +1,27 @@
+# Keeps pinned action SHAs and npm packages current. Security fixes and weekly updates arrive as
+# PRs that go through the same CI as any other change; nothing merges on its own.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: ci
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      # Minor and patch updates together; majors one at a time so each can be reviewed.
+      minor-and-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: deps

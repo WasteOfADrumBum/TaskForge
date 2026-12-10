@@ -22,7 +22,7 @@
     "express": "^5.1.0",
     "express-rate-limit": "^8.7.0",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^8.13.2"
+    "mongoose": "^8.24.13"
   },
   "devDependencies": {
     "@types/bcrypt": "^6.0.0",
