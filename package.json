@@ -31,7 +31,7 @@
     "@eslint/js": "^9.39.5",
     "@playwright/test": "^1.63.0",
     "@types/node": "^22.14.0",
-    "bson": "^6.10.4",
+    "bson": "^7.3.4",
     "concurrently": "^9.1.2",
     "deepmerge": "file:vendor/deepmerge",
     "esbuild": "^0.27.2",
