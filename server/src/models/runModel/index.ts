@@ -165,12 +165,7 @@ export interface RunRecord {
   workDeadline: Date | null;
   leaseExpiresAt: Date | null;
   failureReason:
-    | 'expired'
-    | 'interrupted'
-    | 'cancelled'
-    | 'provider-error'
-    | 'permission-denied'
-    | null;
+    'expired' | 'interrupted' | 'cancelled' | 'provider-error' | 'permission-denied' | null;
   executionMode: 'demo' | 'local' | 'hosted' | 'browser' | null;
   auditEvents: RunLifecycleEvent[];
   review: RunReview | null;
