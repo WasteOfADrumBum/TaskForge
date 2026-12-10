@@ -49,13 +49,15 @@ afterAll(async () => {
   await mongoose.disconnect();
 });
 const fixture = async (projectOwner = owner) => {
-  const agent = await Agent.create({
+  // `instructions` is not an Agent field: the marker checks that unknown input never reaches a
+  // prompt. Mongoose 9 types create() strictly, so build the document directly.
+  const agent = await new Agent({
     owner,
     name: 'Context Agent',
     role: 'Draft',
     instructions: 'PRIVATE_AGENT_MARKER',
     permissions: ['task.read', 'artifact.draft', 'project.read'],
-  });
+  }).save();
   const project = await Project.create({
     owner: projectOwner,
     name: 'Selected project',

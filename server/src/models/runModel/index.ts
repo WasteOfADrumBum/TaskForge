@@ -231,8 +231,8 @@ const runSchema = new Schema<RunRecord>(
 );
 // All ordinary mutations must retain the audit trail; only a version-fenced,
 // owner-scoped lifecycle CAS may append an event. Raw database administration is out of scope.
-runSchema.pre('save', function (next) {
-  if (!this.isNew) return next(new Error('Run records require audited lifecycle updates'));
+runSchema.pre('save', function () {
+  if (!this.isNew) throw new Error('Run records require audited lifecycle updates');
   if (
     this.handoff &&
     (String(this.handoff.ancestors.at(-1)) !== String(this.handoff.parent) ||
@@ -240,8 +240,7 @@ runSchema.pre('save', function (next) {
       String(this.auditEvents[0]?.parentRun) !== String(this.handoff.parent) ||
       this.auditEvents[0]?.sourceResultDigest !== this.handoff.sourceResultDigest)
   )
-    return next(new Error('Handoff identity requires matching creation audit'));
-  next();
+    throw new Error('Handoff identity requires matching creation audit');
 });
 for (const operation of [
   'updateOne',
