@@ -90,6 +90,19 @@ export const register = async (req: Request, res: Response) => {
   }
 };
 
+// Unknown, OAuth-only and demo accounts would otherwise answer before any bcrypt work, so the
+// response time would show whether an email has a password account. Run one compare against a
+// fixed hash (same cost as real hashes) to pad those answers.
+let timingHash: string | undefined;
+const equalizeTiming = async (password: string) => {
+  try {
+    timingHash ??= await bcrypt.hash('taskforge-login-timing', 10);
+    await bcrypt.compare(password, timingHash);
+  } catch {
+    /* padding only */
+  }
+};
+
 export const login = async (req: Request, res: Response) => {
   const credentials = validateCredentials(req.body, 'login');
   if ('error' in credentials) return res.status(400).json({ message: credentials.error });
@@ -101,6 +114,7 @@ export const login = async (req: Request, res: Response) => {
     // An account made with Google or GitHub has no password until the owner sets one. A demo
     // account never signs in with a password.
     if (!user || !user.password || user.demoExpiresAt) {
+      await equalizeTiming(password);
       return res.status(401).json({ message: 'Invalid credentials' });
     }
 
