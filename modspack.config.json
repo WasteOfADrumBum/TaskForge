@@ -1,0 +1,7 @@
+{
+  "$schema": "./node_modules/one-small-modspack/schema/modspack.schema.json",
+  "mode": "advisory",
+  "quality": {
+    "required": ["lint", "typecheck", "test", "build"]
+  }
+}
