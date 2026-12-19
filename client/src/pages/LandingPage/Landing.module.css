@@ -70,7 +70,7 @@
 }
 .feature:hover {
   transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgb(0 0 0 / 0.12);
+  box-shadow: var(--os-shadow-md);
 }
 @media (prefers-reduced-motion: reduce) {
   .feature:hover {

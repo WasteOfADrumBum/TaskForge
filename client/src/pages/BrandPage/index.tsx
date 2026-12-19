@@ -1,6 +1,7 @@
 import { Button, Field, Input, Select, Stack, Textarea } from '@onesmall/ui';
+import { DownloadIcon, ExternalLinkIcon, PlusIcon } from '@onesmall/ui/icons';
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
-import { LuDownload, LuExternalLink, LuPlus, LuSave } from 'react-icons/lu';
+import { LuSave } from 'react-icons/lu';
 import { isCurrentSession } from '../../api/authenticatedFetch';
 import { getBrands, saveBrand } from '../../api/brands';
 import { useDelayedRequest } from '../../hooks/useDelayedRequest';
@@ -135,7 +136,7 @@ const ListSection = ({
         className="os-mt-2"
         onClick={onAdd}
         ref={addRef}
-        leftIcon={<LuPlus focusable="false" />}
+        leftIcon={<PlusIcon focusable="false" />}
       >
         {addLabel}
       </Button>
@@ -146,6 +147,8 @@ const ListSection = ({
     )}
   </fieldset>
 );
+
+const HEX_EXAMPLE = '#0F766E'; // guardrail-ignore (design): an example in help text, not a style
 
 const rowClass = 'os-py-3 os-border-top';
 const rowFields = 'os-flex os-flex-wrap os-items-end os-gap-3';
@@ -266,7 +269,7 @@ const BrandPage = () => {
       colorNames.add(name);
       if (!normalizeHex(color.hex))
         return {
-          message: 'Color ' + n + ' needs a six-digit hex code, for example #0F766E.',
+          message: 'Color ' + n + ' needs a six-digit hex code, for example ' + HEX_EXAMPLE + '.',
           field: 'color-hex-' + color.key,
         };
     }
@@ -431,7 +434,7 @@ const BrandPage = () => {
                 variant="outline"
                 className="os-mt-4"
                 onClick={() => downloadText(brandGuideFileName(saved), brandGuideMarkdown(saved))}
-                leftIcon={<LuDownload focusable="false" />}
+                leftIcon={<DownloadIcon focusable="false" />}
               >
                 Download saved brand guide
               </Button>
@@ -468,7 +471,7 @@ const BrandPage = () => {
               <ListSection
                 id="brand-colors"
                 title="Colors"
-                hint="A name and a six-digit hex code, for example #0F766E."
+                hint={`A name and a six-digit hex code, for example ${HEX_EXAMPLE}.`}
                 count={draft.colors.length}
                 max={BRAND_COLORS_MAX}
                 addLabel="Add color"
@@ -674,7 +677,7 @@ const BrandPage = () => {
                           aria-label={'Open ' + label + ' (opens in a new tab)'}
                         >
                           Open {label}
-                          <LuExternalLink aria-hidden="true" focusable="false" />
+                          <ExternalLinkIcon className="tf-icon-inline" />
                         </a>
                       ) : (
                         url && (

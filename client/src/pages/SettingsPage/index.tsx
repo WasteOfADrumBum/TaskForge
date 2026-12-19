@@ -1,6 +1,7 @@
 import { Button, Stack } from '@onesmall/ui';
+import { MoonIcon, SunIcon } from '@onesmall/ui/icons';
 import { useColorMode } from '../../components/ui/color-mode';
-import { LuLaptop, LuMoon, LuSun } from 'react-icons/lu';
+import { LuLaptop } from 'react-icons/lu';
 import AiProviderSettings from '../../components/settings/AiProviderSettings';
 import SignInMethods from '../../components/settings/SignInMethods';
 
@@ -33,7 +34,7 @@ const SettingsPage = () => {
               variant={theme === 'light' ? 'solid' : 'outline'}
               aria-pressed={theme === 'light'}
               onClick={() => setTheme('light')}
-              leftIcon={<LuSun aria-hidden="true" focusable="false" />}
+              leftIcon={<SunIcon aria-hidden="true" focusable="false" />}
             >
               Light
             </Button>
@@ -41,7 +42,7 @@ const SettingsPage = () => {
               variant={theme === 'dark' ? 'solid' : 'outline'}
               aria-pressed={theme === 'dark'}
               onClick={() => setTheme('dark')}
-              leftIcon={<LuMoon aria-hidden="true" focusable="false" />}
+              leftIcon={<MoonIcon aria-hidden="true" focusable="false" />}
             >
               Dark
             </Button>

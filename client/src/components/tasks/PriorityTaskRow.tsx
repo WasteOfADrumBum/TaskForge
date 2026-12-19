@@ -1,11 +1,6 @@
 import { Badge, type BadgeProps } from '@onesmall/ui';
-import {
-  LuCalendarDays,
-  LuCircle,
-  LuCircleCheck,
-  LuFolderKanban,
-  LuLoaderCircle,
-} from 'react-icons/lu';
+import { SuccessIcon } from '@onesmall/ui/icons';
+import { LuCalendarDays, LuCircle, LuFolderKanban, LuLoaderCircle } from 'react-icons/lu';
 import { Link as RouterLink } from 'react-router-dom';
 import { getProjectId, type Project } from '../../types/project';
 import type { Task, TaskStatus } from '../../types/task';
@@ -32,7 +27,7 @@ const statusLabel: Record<TaskStatus, string> = {
 };
 
 const StatusIcon = ({ status }: { status: TaskStatus }) => {
-  if (status === 'done') return <LuCircleCheck size={18} />;
+  if (status === 'done') return <SuccessIcon size={18} />;
   if (status === 'in-progress') return <LuLoaderCircle size={18} />;
   return <LuCircle size={18} />;
 };

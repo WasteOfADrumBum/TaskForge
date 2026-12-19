@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/one-small-modspack/schema/modspack.schema.json",
+  "design": {
+    "tokensFile": "client/src/assets/theme/onesmall-theme.css"
+  },
+  "quality": {
+    "required": ["lint", "typecheck", "test", "build"]
+  },
+  "release": {
+    "requiredGates": ["quality", "security", "privacy", "accessibility", "design"]
+  }
+}

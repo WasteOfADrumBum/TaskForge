@@ -4,7 +4,8 @@
     <meta charset="UTF-8" />
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#101216" />
+    <!-- theme-color paints before any CSS loads, so it repeats the dark --os-bg value. -->
+    <meta name="theme-color" content="#101216" data-note="guardrail-ignore (design)" />
     <meta name="description" content="TaskForge - Project and task management" />
     <link rel="apple-touch-icon" href="/logo192.png" />
     <link rel="manifest" href="/manifest.json" />
@@ -26,11 +27,11 @@
         document.documentElement.style.colorScheme = mode;
       })();
     </script>
-    <!-- #101216 must match the dark --os-bg token in client/src/assets/theme/onesmall-theme.css. -->
+    <!-- #101216 must match the dark --os-bg token in client/src/assets/theme/onesmall-theme.css (guardrail-ignore: design). -->
     <style>
       html[data-os-theme='dark'],
       html[data-os-theme='dark'] body {
-        background-color: #101216;
+        background-color: #101216; /* guardrail-ignore (design): before CSS loads */
       }
     </style>
     <title>TaskForge | Full-Stack Task Management</title>

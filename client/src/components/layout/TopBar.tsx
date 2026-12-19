@@ -1,5 +1,6 @@
 import { Breadcrumb, BreadcrumbItem, Button } from '@onesmall/ui';
-import { LuPanelLeftOpen, LuPlus, LuRefreshCw } from 'react-icons/lu';
+import { PlusIcon, RefreshIcon } from '@onesmall/ui/icons';
+import { LuPanelLeftOpen } from 'react-icons/lu';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useToday } from '../../hooks/useToday';
 import { isSectionActive, navItems } from './Sidebar';
@@ -56,11 +57,11 @@ const TopBar = ({ navOpen, onOpenNav, onRefresh, refreshing }: TopBarProps) => {
           onClick={onRefresh}
           loading={refreshing}
         >
-          <LuRefreshCw aria-hidden="true" />
+          <RefreshIcon aria-hidden="true" />
         </Button>
         <Button
           size="sm"
-          leftIcon={<LuPlus />}
+          leftIcon={<PlusIcon />}
           // Replace rather than push when already on /work, so Back never lands on an older
           // request id and silently resets an edit.
           onClick={() =>

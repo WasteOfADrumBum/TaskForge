@@ -1,4 +1,5 @@
 import { Badge, Button, type BadgeProps } from '@onesmall/ui';
+import { EditIcon, TrashIcon } from '@onesmall/ui/icons';
 import {
   LuArrowDown,
   LuArrowUp,
@@ -7,10 +8,8 @@ import {
   LuCheck,
   LuFolderKanban,
   LuMinus,
-  LuPencil,
   LuPlay,
   LuRotateCcw,
-  LuTrash2,
   LuUserRound,
   LuUserRoundX,
 } from 'react-icons/lu';
@@ -182,7 +181,7 @@ const TaskCard = ({
               Reopen
             </Button>
           )}
-          <Button size="sm" variant="outline" onClick={() => onEdit(task)} leftIcon={<LuPencil />}>
+          <Button size="sm" variant="outline" onClick={() => onEdit(task)} leftIcon={<EditIcon />}>
             Edit
           </Button>
           <Button
@@ -190,7 +189,7 @@ const TaskCard = ({
             variant="ghost"
             color="danger"
             onClick={() => onDelete(task)}
-            leftIcon={<LuTrash2 />}
+            leftIcon={<TrashIcon />}
           >
             Delete
           </Button>
