@@ -41,3 +41,6 @@ Thumbs.db
 test-results/
 playwright-report/
 *.tsbuildinfo
+
+# ModsPack reports (CI uploads them as an artifact)
+.modspack/reports/
