@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "package": "one-small-modspack",
+  "installedWith": "2.0.0",
+  "platforms": [
+    "claude-code",
+    "codex",
+    "gemini"
+  ],
+  "files": {
+    ".codex/agents/accessibility-auditor.toml": {
+      "sha256": "a9912613329f8189cc41b98e30c391e5621fc176662ca2a774a97385ed8cf2e8"
+    },
+    ".codex/agents/code-reviewer.toml": {
+      "sha256": "c994ae4660e083893ff462133e2d560909eda9d02c424b14319764e6caf0324a"
+    },
+    ".codex/agents/qa-engineer.toml": {
+      "sha256": "cbaa795405eb2a70c5ecb6a24b1e98f4c318c77d926085e73344127e63a55aeb"
+    },
+    ".codex/agents/release-engineer.toml": {
+      "sha256": "3ee6cbb425b3082e36535ccffba957ba950650c2718bd1a16548267212789846"
+    },
+    ".codex/agents/release-manager.toml": {
+      "sha256": "8467efd5ce22b32b32208d516a3dc077ceba554b7191c546191355f47ba21153"
+    },
+    ".codex/agents/security-privacy-auditor.toml": {
+      "sha256": "911a9d728102014bdd7994a9efe861d7ff6573da1ec2b8432327a0b5dce90999"
+    },
+    ".agents/skills/agent-inventory/SKILL.md": {
+      "sha256": "6178e8cc4821c371ae4ae4af80ed7bcd162b3ea01855352e88abf08c0dfaa4a3"
+    },
+    ".agents/skills/claude-mod-compatibility/SKILL.md": {
+      "sha256": "8d9680ddace5550c0f7f7375396c37ea431a67caeb9c2ad4d0a9dcdecc05975c"
+    },
+    ".agents/skills/code-review/SKILL.md": {
+      "sha256": "6c87deaca4adc8333feaee21bf00e2008c5a952d7f347fcccca957a95348b850"
+    },
+    ".agents/skills/deployment-check/SKILL.md": {
+      "sha256": "ca90f4ab1671bce50fc9d9c9eb019ea98dd9e946237055dd9ee7339cd4b5ecdb"
+    },
+    ".agents/skills/nextjs-release-audit/SKILL.md": {
+      "sha256": "cc5a8b663ba919762440bb84ce40d32d5cb6585b7aaaae1045e9ee9160224d7b"
+    },
+    ".agents/skills/nextjs-release-audit/references/checklist.md": {
+      "sha256": "6f19852015800c7b452513ecc1c074c1ad652c912e16cd7b63c6427827b9ee1a"
+    },
+    ".agents/skills/privacy-audit/SKILL.md": {
+      "sha256": "5ff7d624e3bb6dc045f7be89aa17b63ecb6db935961d8af2325998d4858e36f8"
+    },
+    ".agents/skills/privacy-audit/references/hipaa.md": {
+      "sha256": "0e6a36e19e316005680a60c8752c47fe08472729c46f1f945bb391c11840123a"
+    },
+    ".agents/skills/project-bootstrap/SKILL.md": {
+      "sha256": "c8ef8aaf5b1e510831768a1848fff7b5ea2540401fd292d5b316e74ec3bd65b0"
+    },
+    ".agents/skills/release-and-freeze/SKILL.md": {
+      "sha256": "2bf40c4d4678a422a7e7c0909097b47feb5e9bccd6f90387f32cf0a50de91ad5"
+    },
+    ".agents/skills/release-and-freeze/assets/release-notes.md": {
+      "sha256": "9b82b8395bd11e5d498dd6cec38d407e237078c2e616bfa2d48e52bfa6085a1f"
+    },
+    ".agents/skills/release-readiness/SKILL.md": {
+      "sha256": "aa55bc0ec4168d1dd624071a112688965dc32a99f6c5e9f376b70f2075fca135"
+    },
+    ".agents/skills/release-readiness/assets/report-template.md": {
+      "sha256": "b9dc12895c4345e989c3e9df049a4d171d24088151d8eddc69b3c03b4ac34cf9"
+    },
+    ".agents/skills/security-review/SKILL.md": {
+      "sha256": "fbff81ed9c9468c47eb946fd766ce0e1a99e76dd8a3eee9bb34a8874fecc9ad5"
+    },
+    ".agents/skills/security-review/references/checklist.md": {
+      "sha256": "904b415cfc0d5d8e711d3ae956c4b9ad6bdff0d5e59605a3abb84e7b262b8a1d"
+    },
+    ".agents/skills/test-and-verify/SKILL.md": {
+      "sha256": "74f562290ea72fbf3686f40caefbbe13b1da152e96b0cb28d95056646a7bd277"
+    },
+    ".agents/skills/wcag-audit/SKILL.md": {
+      "sha256": "44173626b6225c2d13770b8f47e4d57fa8f25a3abcae3a7857ea84b49491851b"
+    },
+    ".agents/skills/wcag-audit/references/manual-checklist.md": {
+      "sha256": "c74caef7fff9a41845f585c0ee0dcb4026bcdcf1805b4a72fb682b908be7ca96"
+    },
+    ".gemini/agents/accessibility-auditor.md": {
+      "sha256": "4a4fdd9a07ae69fdd5ab2e39a930ef6cb572f874ba6beacd3f3b0f4563923840"
+    },
+    ".gemini/agents/code-reviewer.md": {
+      "sha256": "a1d42f8c8933b3f71180ba793dd27a512e9f65a3fb6b74be7dc9c1dbc140c916"
+    },
+    ".gemini/agents/qa-engineer.md": {
+      "sha256": "ebb6658605f6283b53437462738775c839b0cd7588e23db075fd06aedcefe34e"
+    },
+    ".gemini/agents/release-engineer.md": {
+      "sha256": "61a603872dfb9cf8a68de6926cc1432895b51d63859d1d07dc4a74538fbc6c17"
+    },
+    ".gemini/agents/release-manager.md": {
+      "sha256": "25c054c558fe1d6a2babb9ed60818ef94d182025e79ba0b5cd837085c1cdc54e"
+    },
+    ".gemini/agents/security-privacy-auditor.md": {
+      "sha256": "87e3f713fb6f3a10f7db4b26460f16309145b82871f461d999444fdf81d221a2"
+    },
+    ".github/workflows/modspack.yml": {
+      "sha256": "95bfbcd9593cc804f3f22ca1f0142a3c9cb6993eb2f4f190ba9112afa94ea3ec"
+    }
+  },
+  "blocks": {
+    "CLAUDE.md": {
+      "sha256": "1fe364eb355ed3c11fd6d1ed46dda5d8cd963e0b212c01cd9e2b4b343867ea5f",
+      "createdFile": false
+    },
+    "AGENTS.md": {
+      "sha256": "d4e0679a8c8c62acd13b09743f3ece423614e7a065ac83dc1a19a32937c71417",
+      "createdFile": false
+    },
+    "GEMINI.md": {
+      "sha256": "64ecc0932d76c1a976639806f1b2e3d8533e64bad5863b7c75a7bced7380dff1",
+      "createdFile": false
+    }
+  },
+  "merges": {
+    ".codex/hooks.json": {
+      "platform": "codex",
+      "createdFile": true
+    },
+    ".gemini/settings.json": {
+      "platform": "gemini",
+      "createdFile": true
+    }
+  }
+}

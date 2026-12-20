@@ -1,6 +1,6 @@
 import { Button, Dialog } from '@onesmall/ui';
+import { TrashIcon } from '@onesmall/ui/icons';
 import { useRef, useState } from 'react';
-import { LuTrash2 } from 'react-icons/lu';
 import type { Agent } from '../../types/agent';
 
 interface DeleteAgentDialogProps {
@@ -42,7 +42,7 @@ const DeleteAgentDialog = ({
           >
             Cancel
           </Button>
-          <Button color="danger" onClick={onConfirm} loading={loading} leftIcon={<LuTrash2 />}>
+          <Button color="danger" onClick={onConfirm} loading={loading} leftIcon={<TrashIcon />}>
             Delete agent
           </Button>
         </>

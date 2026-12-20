@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "BeforeTool": [
+      {
+        "matcher": "write_file|replace",
+        "hooks": [
+          {
+            "name": "modspack-guard",
+            "type": "command",
+            "command": "npx --no-install modspack hook gemini",
+            "timeout": 10000
+          }
+        ]
+      }
+    ]
+  }
+}

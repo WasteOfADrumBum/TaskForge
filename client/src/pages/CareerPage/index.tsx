@@ -1,6 +1,6 @@
 import { Badge, Button, Field, Input, Select, Stack, Textarea } from '@onesmall/ui';
+import { ExternalLinkIcon, PlusIcon } from '@onesmall/ui/icons';
 import { useRef, useState, type FormEvent } from 'react';
-import { LuExternalLink, LuPlus } from 'react-icons/lu';
 import {
   createJob,
   createSkill,
@@ -269,7 +269,7 @@ const CareerPage = () => {
               type="submit"
               loading={skills.isBusy('new')}
               disabled={!skills.loaded}
-              leftIcon={<LuPlus aria-hidden="true" focusable="false" />}
+              leftIcon={<PlusIcon />}
             >
               Add skill
             </Button>
@@ -389,7 +389,7 @@ const CareerPage = () => {
                 type="submit"
                 loading={jobs.isBusy('new')}
                 disabled={!jobs.loaded}
-                leftIcon={<LuPlus aria-hidden="true" focusable="false" />}
+                leftIcon={<PlusIcon />}
               >
                 Save job
               </Button>
@@ -431,7 +431,7 @@ const CareerPage = () => {
                       aria-label={'Job posting for ' + job.title + ' (opens in a new tab)'}
                     >
                       Job posting
-                      <LuExternalLink aria-hidden="true" focusable="false" />
+                      <ExternalLinkIcon className="tf-icon-inline" />
                     </a>
                   )}
                   {job.notes && (

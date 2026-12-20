@@ -64,3 +64,10 @@
   color: var(--os-primary-text);
   text-decoration: underline;
 }
+
+/* An icon inside running text (a badge, a back link, an external-link marker) sized to the
+   text around it, as react-icons drew it; OneSmallUI icons default to 20px outside controls. */
+.tf-icon-inline {
+  width: 1em;
+  height: 1em;
+}

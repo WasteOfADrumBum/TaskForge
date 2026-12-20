@@ -1,6 +1,6 @@
 import { Badge, Button, Field, Input, Select, Stack, Textarea } from '@onesmall/ui';
+import { ExternalLinkIcon, PlusIcon } from '@onesmall/ui/icons';
 import { useMemo, useRef, useState, type FormEvent } from 'react';
-import { LuExternalLink, LuPlus } from 'react-icons/lu';
 import { Link as RouterLink } from 'react-router-dom';
 import { getJobs, getSkills } from '../../api/career';
 import {
@@ -94,7 +94,7 @@ const LearningRow = ({
             aria-label={'Open link: ' + item.title + ' (opens in a new tab)'}
           >
             Open link
-            <LuExternalLink aria-hidden="true" focusable="false" />
+            <ExternalLinkIcon className="tf-icon-inline" />
           </a>
         )}
         {moves[item.status].map(([label, next]) => (
@@ -353,7 +353,7 @@ const LearningPage = () => {
               // Adding before the list loads could be overwritten by that first load.
               disabled={!items.loaded}
               aria-describedby={roadmapBlocked ? 'learning-add-blocked' : undefined}
-              leftIcon={<LuPlus aria-hidden="true" focusable="false" />}
+              leftIcon={<PlusIcon />}
             >
               Add to roadmap
             </Button>

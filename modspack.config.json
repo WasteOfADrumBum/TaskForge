@@ -1,7 +1,27 @@
 {
   "$schema": "./node_modules/one-small-modspack/schema/modspack.schema.json",
   "mode": "advisory",
+  "design": {
+    "tokensFile": "client/src/assets/theme/onesmall-theme.css"
+  },
   "quality": {
     "required": ["lint", "typecheck", "test", "build"]
+  },
+  "release": {
+    "requiredGates": ["quality", "security", "privacy", "accessibility", "design"]
+  },
+  "security": {
+    "accepted": [
+      {
+        "fingerprint": "0bc53ce6020d0b92",
+        "kind": "false-positive",
+        "reason": "client/.env.test is a tracked Vite test env file. It holds only VITE_API_URL (a localhost URL for tests), no secret."
+      },
+      {
+        "fingerprint": "f4bcf083302b629f",
+        "kind": "false-positive",
+        "reason": "The expression in .github/workflows/modspack.yml is a concurrency group key, not shell input: no run step evaluates it, and pull_request.number is an integer."
+      }
+    ]
   }
 }

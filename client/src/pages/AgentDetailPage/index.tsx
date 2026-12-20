@@ -1,7 +1,8 @@
 import { isCurrentSession } from '../../api/authenticatedFetch';
 import { Badge, Button, Grid, Stack } from '@onesmall/ui';
+import { ArrowLeftIcon, EditIcon, PlusIcon, TrashIcon } from '@onesmall/ui/icons';
 import { useMemo, useState, type ReactNode } from 'react';
-import { LuArrowLeft, LuBotOff, LuListChecks, LuPencil, LuPlus, LuTrash2 } from 'react-icons/lu';
+import { LuBotOff, LuListChecks } from 'react-icons/lu';
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import AgentForm from '../../components/agents/AgentForm';
 import ApprovalPanel from '../../components/runs/ApprovalPanel';
@@ -35,7 +36,7 @@ const BackLink = () => (
     to="/workforce"
     className="tf-quiet-link os-text-sm os-inline-flex os-items-center os-gap-1"
   >
-    <LuArrowLeft aria-hidden="true" />
+    <ArrowLeftIcon className="tf-icon-inline" />
     All agents
   </RouterLink>
 );
@@ -102,7 +103,7 @@ const AgentDetailPage = () => {
       'Agent not found',
       <div className="tf-panel">
         <EmptyState
-          icon={<LuBotOff size={24} />}
+          icon={<LuBotOff />}
           title="This agent doesn't exist"
           description="It may have been deleted, or the link is wrong."
         />
@@ -147,7 +148,7 @@ const AgentDetailPage = () => {
               setEditing(true);
             }}
             disabled={editing}
-            leftIcon={<LuPencil />}
+            leftIcon={<EditIcon />}
           >
             Edit agent
           </Button>
@@ -156,7 +157,7 @@ const AgentDetailPage = () => {
               size="sm"
               variant="outline"
               onClick={() => navigate('/work', { state: { newTask: Date.now(), agentId: id } })}
-              leftIcon={<LuPlus />}
+              leftIcon={<PlusIcon />}
             >
               Assign a new task
             </Button>
@@ -166,7 +167,7 @@ const AgentDetailPage = () => {
             variant="ghost"
             color="danger"
             onClick={() => setDeleteTarget(agent)}
-            leftIcon={<LuTrash2 />}
+            leftIcon={<TrashIcon />}
           >
             Delete
           </Button>
@@ -223,7 +224,7 @@ const AgentDetailPage = () => {
               </ul>
             ) : (
               <EmptyState
-                icon={<LuListChecks size={24} />}
+                icon={<LuListChecks />}
                 title="No assigned tasks"
                 description={
                   agent.status === 'active'

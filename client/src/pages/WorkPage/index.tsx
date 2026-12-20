@@ -2,7 +2,8 @@ import { isCurrentSession } from '../../api/authenticatedFetch';
 import { SessionExpiredError } from '../../utils/session';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Button, Field, Grid, Input, Select, Stack, Textarea } from '@onesmall/ui';
-import { LuInbox, LuListFilter, LuPlus, LuRotateCcw, LuSearch } from 'react-icons/lu';
+import { FilterIcon, InboxIcon, PlusIcon, SearchIcon } from '@onesmall/ui/icons';
+import { LuRotateCcw } from 'react-icons/lu';
 import { useLocation } from 'react-router-dom';
 import { createTask, deleteTask, updateTask } from '../../api/tasks';
 import EmptyState from '../../components/common/EmptyState';
@@ -408,7 +409,7 @@ const WorkPage = () => {
               </div>
             )}
             <div className="os-flex os-gap-2">
-              <Button type="submit" color="primary" loading={loading} leftIcon={<LuPlus />}>
+              <Button type="submit" color="primary" loading={loading} leftIcon={<PlusIcon />}>
                 {editingId ? 'Save Changes' : 'Create Task'}
               </Button>
               {editingId && (
@@ -440,7 +441,7 @@ const WorkPage = () => {
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search titles and descriptions..."
-                startAdornment={<LuSearch aria-hidden="true" />}
+                startAdornment={<SearchIcon />}
               />
               <Grid columns={{ base: 1, md: 2, '2xl': 4 }} gap={3}>
                 <Select
@@ -496,7 +497,7 @@ const WorkPage = () => {
           {!loading && tasks.length === 0 && (
             <div className="tf-panel">
               <EmptyState
-                icon={<LuInbox size={24} />}
+                icon={<InboxIcon />}
                 title="No tasks yet"
                 description="Create your first task to start building your workspace."
               />
@@ -505,7 +506,7 @@ const WorkPage = () => {
           {!loading && tasks.length > 0 && filteredTasks.length === 0 && (
             <div className="tf-panel">
               <EmptyState
-                icon={<LuListFilter size={24} />}
+                icon={<FilterIcon />}
                 title="Nothing matches"
                 description="Try changing your search or filters."
               />
