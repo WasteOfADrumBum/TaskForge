@@ -27,7 +27,7 @@ No application behavior changed. Each item merged through required PR/main CI.
 
 ## In review: One Small suite, phase 1 (2026-12-20)
 
-On PR #101 (`claude/onesmallui-modspack-phase1`), not merged. It restores the CI audit gate (vite 8.4.4, semver 7.8.6), moves the 23 icons OneSmallUI 0.6.0 has to `@onesmall/ui/icons`, uses OneSmallUI's EmptyState and Alert, adds the sidebar-width and shadow tokens, and installs ModsPack 2.0.0 (Claude Code, Codex and Gemini guards plus a gating release-check workflow). Phase 2 (remaining icons, router-aware link buttons, regenerated theme) waits for the next `@onesmall/ui` release.
+On PR #101 (`claude/onesmallui-modspack-phase1`), not merged. It moves the 23 icons OneSmallUI 0.6.0 has to `@onesmall/ui/icons`, uses OneSmallUI's EmptyState and Alert, adds the sidebar-width and shadow tokens, installs ModsPack's Claude Code, Codex and Gemini guards, and points its design gate at the OneSmallUI theme. The audit fix (PR #99) and the advisory ModsPack release check (PR #98) are already on `main`. Phase 2 (remaining icons, router-aware link buttons, regenerated theme) waits for the next `@onesmall/ui` release.
 
 ## Known verification gaps
 

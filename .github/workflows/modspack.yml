@@ -1,34 +1,43 @@
-# Added by `modspack init --ci`, then pinned for TaskForge.
-# Runs the same deterministic checks as `modspack release-check`; no AI client or API key involved.
-# It gates: a failed quality, security, privacy, accessibility or design gate fails the job.
-# The one scanner false positive here (client/.env.test, which holds only a local API URL) is
-# dismissed by fingerprint under security.accepted in modspack.config.json.
 name: ModsPack release check
+
+# One Small ModsPack's deterministic gates (quality, security, privacy, accessibility, package) on
+# every change: no AI model, no API key. Advisory mode (modspack.config.json): the verdict goes to the
+# job summary and the modspack-reports artifact, and the job fails only when a check cannot run at
+# all, never on findings. It is not a required check. Switch "mode" to "enforce" once it is clean.
+
 on:
   pull_request:
   push:
     branches: [main]
-permissions:
-  contents: read
+  workflow_dispatch:
+
+permissions: {}
+
 concurrency:
-  group: modspack-${{ github.ref }}
-  cancel-in-progress: true
+  group: modspack-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   release-check:
-    runs-on: ubuntu-latest
+    name: ModsPack release check (advisory)
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Full history so the secrets-history check covers every commit.
-          fetch-depth: 0
+          fetch-depth: 0 # the secret scan reads the git history
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: .nvmrc
-          cache: npm
+          node-version: '24'
       - run: npm ci
-      - run: npx --no-install modspack release-check --write
+      - name: modspack release-check
+        run: |
+          set -o pipefail
+          npx --no-install modspack release-check --write | tee modspack-output.txt
+          { echo '## ModsPack release check (advisory)'; echo; echo '```'; cat modspack-output.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

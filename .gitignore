@@ -42,5 +42,5 @@ test-results/
 playwright-report/
 *.tsbuildinfo
 
-# ModsPack reports (written by `modspack release-check --write`)
+# ModsPack reports (CI uploads them as an artifact)
 .modspack/reports/
