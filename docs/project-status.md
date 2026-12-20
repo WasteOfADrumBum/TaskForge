@@ -2,7 +2,7 @@
 
 A short, living snapshot of where TaskForge is right now. For the full plan, see [roadmap.md](roadmap.md).
 
-**Last updated:** 2026-11-12 (KAN-49)
+**Last updated:** 2026-12-20 (One Small suite phase 1 section only; the checkpoint table is from 2026-11-12, KAN-49)
 
 ## Checkpoint
 
@@ -24,6 +24,10 @@ No application behavior changed. Each item merged through required PR/main CI.
 - PR #45 (`d1cc560`): Engineering Hub continuity contract v1 (`.engineering/`).
 - PR #47 (`9af915c`): least-privilege workflow permissions (`contents: read`). Actions remain tag-pinned (`@v4`).
 - 2026-11-12: main CI green on `9af915c`; the live client `/release.json` serves `9af915c`. The API `/release` identity was not rechecked in this refresh.
+
+## In review: One Small suite, phase 1 (2026-12-20)
+
+On PR #101 (`claude/onesmallui-modspack-phase1`), not merged. It restores the CI audit gate (vite 8.4.4, semver 7.8.6), moves the 23 icons OneSmallUI 0.6.0 has to `@onesmall/ui/icons`, uses OneSmallUI's EmptyState and Alert, adds the sidebar-width and shadow tokens, and installs ModsPack 2.0.0 (Claude Code, Codex and Gemini guards plus a gating release-check workflow). Phase 2 (remaining icons, router-aware link buttons, regenerated theme) waits for the next `@onesmall/ui` release.
 
 ## Known verification gaps
 
