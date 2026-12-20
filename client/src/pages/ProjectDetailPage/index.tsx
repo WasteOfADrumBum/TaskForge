@@ -1,8 +1,15 @@
 import { isCurrentSession } from '../../api/authenticatedFetch';
 import { Button, Grid, Progress, Stack } from '@onesmall/ui';
-import { ArrowLeftIcon, EditIcon, InboxIcon, PlusIcon, TrashIcon } from '@onesmall/ui/icons';
+import {
+  ArrowLeftIcon,
+  ClockIcon,
+  EditIcon,
+  InboxIcon,
+  PlusIcon,
+  TrashIcon,
+} from '@onesmall/ui/icons';
 import { useMemo, useState, type ReactNode } from 'react';
-import { LuClock, LuFolderX } from 'react-icons/lu';
+import { LuFolderX } from 'react-icons/lu';
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import EmptyState from '../../components/common/EmptyState';
 import SectionHeader from '../../components/common/SectionHeader';
@@ -104,7 +111,7 @@ const ProjectDetailPage = () => {
       'Project not found',
       <div className="tf-panel">
         <EmptyState
-          icon={<LuFolderX size={24} />}
+          icon={<LuFolderX />}
           title="This project doesn't exist"
           description="It may have been deleted, or the link is wrong."
         />
@@ -207,7 +214,7 @@ const ProjectDetailPage = () => {
               </ul>
             ) : (
               <EmptyState
-                icon={<InboxIcon size={24} />}
+                icon={<InboxIcon />}
                 title="No tasks in this project yet"
                 description="Add one with “New task in project”, or pick this project when editing a task."
               />
@@ -231,7 +238,7 @@ const ProjectDetailPage = () => {
                 ))}
               </ol>
             ) : (
-              <EmptyState icon={<LuClock size={24} />} title="No activity yet" />
+              <EmptyState icon={<ClockIcon />} title="No activity yet" />
             )}
           </section>
         </Stack>

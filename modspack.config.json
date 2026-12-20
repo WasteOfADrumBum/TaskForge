@@ -8,5 +8,14 @@
   },
   "release": {
     "requiredGates": ["quality", "security", "privacy", "accessibility", "design"]
+  },
+  "security": {
+    "accepted": [
+      {
+        "fingerprint": "0bc53ce6020d0b92",
+        "kind": "false-positive",
+        "reason": "client/.env.test is a tracked Vite test env file. It holds only VITE_API_URL (a localhost URL for tests), no secret."
+      }
+    ]
   }
 }

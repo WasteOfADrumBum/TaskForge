@@ -34,7 +34,7 @@ const SettingsPage = () => {
               variant={theme === 'light' ? 'solid' : 'outline'}
               aria-pressed={theme === 'light'}
               onClick={() => setTheme('light')}
-              leftIcon={<SunIcon aria-hidden="true" focusable="false" />}
+              leftIcon={<SunIcon />}
             >
               Light
             </Button>
@@ -42,7 +42,7 @@ const SettingsPage = () => {
               variant={theme === 'dark' ? 'solid' : 'outline'}
               aria-pressed={theme === 'dark'}
               onClick={() => setTheme('dark')}
-              leftIcon={<MoonIcon aria-hidden="true" focusable="false" />}
+              leftIcon={<MoonIcon />}
             >
               Dark
             </Button>

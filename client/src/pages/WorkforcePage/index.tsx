@@ -119,7 +119,7 @@ const WorkforcePage = () => {
           {loaded && agents.length === 0 && (
             <div className="tf-panel">
               <EmptyState
-                icon={<LuBot size={24} />}
+                icon={<LuBot />}
                 title="No agents yet"
                 description="Create an agent to record its role, skills, and permissions, then assign it tasks. It won’t run anything yet."
               />

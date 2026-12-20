@@ -1,7 +1,7 @@
 import { Badge, Progress, Stack } from '@onesmall/ui';
-import { SuccessIcon, WarningIcon } from '@onesmall/ui/icons';
+import { ClockIcon, SuccessIcon, WarningIcon } from '@onesmall/ui/icons';
 import { useMemo } from 'react';
-import { LuClock, LuListTodo, LuLoaderCircle, LuSignpost } from 'react-icons/lu';
+import { LuListTodo, LuLoaderCircle, LuSignpost } from 'react-icons/lu';
 import { Link as RouterLink } from 'react-router-dom';
 import AgentActivityPanel from '../../components/commandCenter/AgentActivityPanel';
 import EmptyState from '../../components/common/EmptyState';
@@ -157,7 +157,7 @@ const CommandCenterPage = () => {
               </ul>
             ) : (
               <EmptyState
-                icon={<SuccessIcon size={24} />}
+                icon={<SuccessIcon />}
                 title="Nothing urgent"
                 description="No overdue, due-soon, or high-priority open tasks. Open Work to choose your next task."
               />
@@ -196,7 +196,7 @@ const CommandCenterPage = () => {
               </ol>
             ) : (
               <EmptyState
-                icon={<LuClock size={24} />}
+                icon={<ClockIcon />}
                 title="No activity yet"
                 description="Task creations and updates will appear here."
               />

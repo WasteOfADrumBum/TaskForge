@@ -57,7 +57,7 @@ const TopBar = ({ navOpen, onOpenNav, onRefresh, refreshing }: TopBarProps) => {
           onClick={onRefresh}
           loading={refreshing}
         >
-          <RefreshIcon aria-hidden="true" />
+          <RefreshIcon />
         </Button>
         <Button
           size="sm"

@@ -93,7 +93,7 @@ const ProjectsPage = () => {
           {loaded && projects.length === 0 && (
             <div className="tf-panel">
               <EmptyState
-                icon={<LuFolderKanban size={24} />}
+                icon={<LuFolderKanban />}
                 title="No projects yet"
                 description="Create a project to group related tasks and see progress at a glance."
               />

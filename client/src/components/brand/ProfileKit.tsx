@@ -175,7 +175,7 @@ const ProfileKit = ({ brand, brandsLoaded }: { brand?: BrandProfile; brandsLoade
                       void copy(event, spec, (spec.draft as { text: string }).text)
                     }
                     aria-label={'Copy ' + spec.label}
-                    leftIcon={<CopyIcon focusable="false" />}
+                    leftIcon={<CopyIcon />}
                   >
                     Copy
                   </Button>

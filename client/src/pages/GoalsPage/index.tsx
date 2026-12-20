@@ -292,7 +292,7 @@ const GoalsPage = () => {
               loading={isBusy('new')}
               // Adding before the list loads could be overwritten by that first load.
               disabled={!loaded}
-              leftIcon={<PlusIcon focusable="false" />}
+              leftIcon={<PlusIcon />}
             >
               Add goal
             </Button>

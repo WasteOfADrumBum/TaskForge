@@ -269,7 +269,7 @@ const CareerPage = () => {
               type="submit"
               loading={skills.isBusy('new')}
               disabled={!skills.loaded}
-              leftIcon={<PlusIcon aria-hidden="true" focusable="false" />}
+              leftIcon={<PlusIcon />}
             >
               Add skill
             </Button>
@@ -389,7 +389,7 @@ const CareerPage = () => {
                 type="submit"
                 loading={jobs.isBusy('new')}
                 disabled={!jobs.loaded}
-                leftIcon={<PlusIcon aria-hidden="true" focusable="false" />}
+                leftIcon={<PlusIcon />}
               >
                 Save job
               </Button>

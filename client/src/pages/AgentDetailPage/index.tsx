@@ -103,7 +103,7 @@ const AgentDetailPage = () => {
       'Agent not found',
       <div className="tf-panel">
         <EmptyState
-          icon={<LuBotOff size={24} />}
+          icon={<LuBotOff />}
           title="This agent doesn't exist"
           description="It may have been deleted, or the link is wrong."
         />
@@ -224,7 +224,7 @@ const AgentDetailPage = () => {
               </ul>
             ) : (
               <EmptyState
-                icon={<LuListChecks size={24} />}
+                icon={<LuListChecks />}
                 title="No assigned tasks"
                 description={
                   agent.status === 'active'

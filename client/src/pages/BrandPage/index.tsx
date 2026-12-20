@@ -136,7 +136,7 @@ const ListSection = ({
         className="os-mt-2"
         onClick={onAdd}
         ref={addRef}
-        leftIcon={<PlusIcon focusable="false" />}
+        leftIcon={<PlusIcon />}
       >
         {addLabel}
       </Button>
@@ -434,7 +434,7 @@ const BrandPage = () => {
                 variant="outline"
                 className="os-mt-4"
                 onClick={() => downloadText(brandGuideFileName(saved), brandGuideMarkdown(saved))}
-                leftIcon={<DownloadIcon focusable="false" />}
+                leftIcon={<DownloadIcon />}
               >
                 Download saved brand guide
               </Button>

@@ -441,7 +441,7 @@ const WorkPage = () => {
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Search titles and descriptions..."
-                startAdornment={<SearchIcon aria-hidden="true" />}
+                startAdornment={<SearchIcon />}
               />
               <Grid columns={{ base: 1, md: 2, '2xl': 4 }} gap={3}>
                 <Select
@@ -497,7 +497,7 @@ const WorkPage = () => {
           {!loading && tasks.length === 0 && (
             <div className="tf-panel">
               <EmptyState
-                icon={<InboxIcon size={24} />}
+                icon={<InboxIcon />}
                 title="No tasks yet"
                 description="Create your first task to start building your workspace."
               />
@@ -506,7 +506,7 @@ const WorkPage = () => {
           {!loading && tasks.length > 0 && filteredTasks.length === 0 && (
             <div className="tf-panel">
               <EmptyState
-                icon={<FilterIcon size={24} />}
+                icon={<FilterIcon />}
                 title="Nothing matches"
                 description="Try changing your search or filters."
               />

@@ -353,7 +353,7 @@ const LearningPage = () => {
               // Adding before the list loads could be overwritten by that first load.
               disabled={!items.loaded}
               aria-describedby={roadmapBlocked ? 'learning-add-blocked' : undefined}
-              leftIcon={<PlusIcon aria-hidden="true" focusable="false" />}
+              leftIcon={<PlusIcon />}
             >
               Add to roadmap
             </Button>

@@ -222,7 +222,7 @@ const ProgressPage = () => {
                 </ul>
               ) : (
                 <EmptyState
-                  icon={<SuccessIcon size={24} />}
+                  icon={<SuccessIcon />}
                   title="Nothing completed yet"
                   description={'Tasks you finish in the ' + rangeLabel + ' appear here by project.'}
                 />
