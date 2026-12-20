@@ -1,10 +1,10 @@
-<!-- generated from .engineering/state.json (revision 1) -->
+<!-- generated from .engineering/state.json (revision 2) -->
 
 # Handoff: taskforge
 
 Read this, then **verify against GitHub** (branch head, open PRs, CI) before continuing. Nothing below is independently verified.
 
-- Checkpoint: revision 1, `onesmall-phase1-042ca8a`, 2026-12-20T13:05:31Z by claude-chat (claude-opus-5-5)
+- Checkpoint: revision 2, `onesmall-phase1-merge-1267ffe`, 2026-12-20T13:24:41Z by claude-chat (claude-opus-5-5)
 - Written by: a local edit that the agent then pushed; confirm the branch head matches
 - Uncommitted work outside this checkpoint: **none**
 
@@ -26,7 +26,8 @@ Phase 1 is on PR #101 (not merged). Read the PR description for checks and manua
 - [human] Install ModsPack for Claude Code, Codex and Gemini. (Claude chat with Joshua Small, 2026-12-19: multiple-choice answer)
 - [human] Add BotOffIcon to OneSmallUI (one-small-ui#85); keep the GitHub, Google and LinkedIn logos as local SVGs in TaskForge. (Claude chat with Joshua Small, 2026-12-19: multiple-choice answer)
 - [agent] Keep react-icons LuLoaderCircle for the static in-progress status: OneSmallUI LoaderIcon spins.
-- [agent] Dismiss the ModsPack tracked-env-file finding on client/.env.test (only a local VITE_API_URL) as a false positive by fingerprint, so the workflow can gate.
+- [agent] Dismiss two ModsPack findings as false positives by fingerprint: client/.env.test (only a local VITE_API_URL) and the workflow concurrency key flagged as script injection.
+- [agent] Keep the release check in advisory mode as merged in PR #98; switching to enforce is left to Joshua Small.
 
 ## Constraints
 
@@ -36,4 +37,5 @@ Phase 1 is on PR #101 (not merged). Read the PR description for checks and manua
 
 ## Unresolved decisions
 
+- Switch ModsPack mode from advisory to enforce now that release-check reports READY locally?
 - Seven icons have no OneSmallUI glyph (Circle, FolderX, ListTodo, static loader, Play, Signpost, UserRoundX): draw them in OneSmallUI before its next release, or keep react-icons for them.
