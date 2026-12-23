@@ -395,6 +395,8 @@ it('retains handoff creation identity when a failed parent refresh unmounts the 
   show();
   await screen.findByLabelText('Handoff target task');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh run' })).toBeEnabled());
+  // The handoff list loads on its own request; the form stays disabled until it settles.
+  await screen.findByText('No child handoffs.');
   await user.selectOptions(screen.getByLabelText('Handoff target task'), 'task-1');
   await user.type(screen.getByLabelText('Handoff request'), 'Next identical handoff');
   await user.click(screen.getByRole('button', { name: 'Create queued handoff' }));
