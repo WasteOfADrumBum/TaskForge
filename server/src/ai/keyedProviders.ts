@@ -236,7 +236,7 @@ export const listProviderModels = async (
   if (!isProviderKeyShape(apiKey)) throw new AIProviderError('INVALID_REQUEST');
   const fetchRequest = options.fetch ?? globalThis.fetch;
   const signal = options.signal ?? AbortSignal.timeout(15_000);
-  let ids: unknown[] = [];
+  let ids: unknown[];
   // Newest first where the provider says when each model was released.
   const created = new Map<string, number>();
   if (provider === 'gemini') {
