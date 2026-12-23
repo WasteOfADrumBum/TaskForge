@@ -107,7 +107,7 @@ export const executeBrowserRun = async (options: {
     stop();
     await answering;
     // The browser knows why the local side failed better than the server does.
-    if (problem) throw new Error(problem);
+    if (problem) throw new Error(problem, { cause: error });
     throw error;
   } finally {
     stop();
