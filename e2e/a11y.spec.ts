@@ -146,7 +146,7 @@ test.describe('signed out', () => {
     await page.getByLabel(/^Email/).fill('nobody-' + randomUUID() + '@example.test');
     await page.getByLabel(/^Password/).fill(password);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(page.getByText('Login failed')).toBeVisible();
+    await expect(page.getByText('Login failed', { exact: true })).toBeVisible();
     expect(await violations(page), 'axe violations on the failed sign-in').toEqual([]);
   });
 });
