@@ -17,7 +17,7 @@
   max-width: 280px;
   padding: 0.75rem;
   border-radius: var(--os-radius-lg);
-  background-color: #ffffff;
+  background-color: #ffffff; /* guardrail-ignore (design): keeps the logo on white in dark mode too */
 }
 @media (min-width: 768px) {
   .regular {

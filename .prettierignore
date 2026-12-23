@@ -4,3 +4,9 @@ build/
 coverage/
 vendor/deepmerge/dist/
 vendor/deepmerge/license.txt
+
+# Written by ModsPack (`modspack init`); kept byte-for-byte so `modspack doctor` and
+# `modspack uninstall` can verify them. Regenerate with ModsPack instead of formatting.
+.agents/
+.gemini/agents/
+.modspack/

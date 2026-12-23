@@ -1,19 +1,15 @@
 import { Badge, Button, type BadgeProps } from '@onesmall/ui';
 import {
-  LuArrowDown,
-  LuArrowUp,
-  LuBot,
-  LuCalendarDays,
-  LuCheck,
-  LuFolderKanban,
-  LuMinus,
-  LuPencil,
-  LuPlay,
-  LuRotateCcw,
-  LuTrash2,
-  LuUserRound,
-  LuUserRoundX,
-} from 'react-icons/lu';
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CalendarIcon,
+  CheckIcon,
+  EditIcon,
+  MinusIcon,
+  TrashIcon,
+  UserIcon,
+} from '@onesmall/ui/icons';
+import { LuBot, LuFolderKanban, LuPlay, LuRotateCcw, LuUserRoundX } from 'react-icons/lu';
 import { Link as RouterLink } from 'react-router-dom';
 import { getAgentId, type Agent } from '../../types/agent';
 import { getProjectId, type Project } from '../../types/project';
@@ -56,9 +52,9 @@ const priorityPalette: Record<TaskPriority, BadgeProps['color']> = {
 };
 
 const PriorityIcon = ({ priority }: { priority: TaskPriority }) => {
-  if (priority === 'low') return <LuArrowDown aria-hidden="true" />;
-  if (priority === 'high') return <LuArrowUp aria-hidden="true" />;
-  return <LuMinus aria-hidden="true" />;
+  if (priority === 'low') return <ArrowDownIcon className="tf-icon-inline" />;
+  if (priority === 'high') return <ArrowUpIcon className="tf-icon-inline" />;
+  return <MinusIcon className="tf-icon-inline" />;
 };
 
 const metaRowClass = 'os-flex os-items-center os-gap-1';
@@ -89,7 +85,7 @@ const AssigneeLabel = ({ task, agent }: { task: Task; agent?: Agent }) => {
   return (
     <div className={metaRowClass + ' os-text-muted'}>
       {assignee.kind === 'me' ? (
-        <LuUserRound aria-hidden="true" />
+        <UserIcon className="tf-icon-inline" />
       ) : (
         <LuUserRoundX aria-hidden="true" />
       )}
@@ -136,7 +132,7 @@ const TaskCard = ({
             <AssigneeLabel task={task} agent={agent} />
             {task.dueDate && (
               <div className={metaRowClass + (overdue ? ' os-text-danger' : ' os-text-muted')}>
-                <LuCalendarDays aria-hidden="true" />
+                <CalendarIcon className="tf-icon-inline" />
                 <p className="os-m-0">Due {formatCalendarDate(task.dueDate)}</p>
               </div>
             )}
@@ -167,7 +163,7 @@ const TaskCard = ({
               size="sm"
               color="primary"
               onClick={() => onStatusChange(task, 'done')}
-              leftIcon={<LuCheck />}
+              leftIcon={<CheckIcon />}
             >
               Mark Done
             </Button>
@@ -182,7 +178,7 @@ const TaskCard = ({
               Reopen
             </Button>
           )}
-          <Button size="sm" variant="outline" onClick={() => onEdit(task)} leftIcon={<LuPencil />}>
+          <Button size="sm" variant="outline" onClick={() => onEdit(task)} leftIcon={<EditIcon />}>
             Edit
           </Button>
           <Button
@@ -190,7 +186,7 @@ const TaskCard = ({
             variant="ghost"
             color="danger"
             onClick={() => onDelete(task)}
-            leftIcon={<LuTrash2 />}
+            leftIcon={<TrashIcon />}
           >
             Delete
           </Button>

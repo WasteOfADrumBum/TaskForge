@@ -1,6 +1,7 @@
 import { Button, Grid, Stack, Table } from '@onesmall/ui';
+import { SuccessIcon } from '@onesmall/ui/icons';
 import { useMemo, useState } from 'react';
-import { LuCalendarCheck, LuCircleCheck, LuCirclePlus, LuGauge } from 'react-icons/lu';
+import { LuCalendarCheck, LuCirclePlus, LuGauge } from 'react-icons/lu';
 import EmptyState from '../../components/common/EmptyState';
 import MetricCard from '../../components/common/MetricCard';
 import SectionHeader from '../../components/common/SectionHeader';
@@ -104,7 +105,7 @@ const ProgressPage = () => {
                     range +
                     ' days'
               }
-              icon={LuCircleCheck}
+              icon={SuccessIcon}
               accent="primary"
             />
             <MetricCard
@@ -221,7 +222,7 @@ const ProgressPage = () => {
                 </ul>
               ) : (
                 <EmptyState
-                  icon={<LuCircleCheck size={24} />}
+                  icon={<SuccessIcon />}
                   title="Nothing completed yet"
                   description={'Tasks you finish in the ' + rangeLabel + ' appear here by project.'}
                 />

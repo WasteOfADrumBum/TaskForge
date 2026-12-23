@@ -1,5 +1,6 @@
 import { Button } from '@onesmall/ui';
-import { LuKeyRound, LuListChecks, LuPencil, LuTrash2 } from 'react-icons/lu';
+import { EditIcon, TrashIcon } from '@onesmall/ui/icons';
+import { LuKeyRound, LuListChecks } from 'react-icons/lu';
 import { Link as RouterLink } from 'react-router-dom';
 import { getAgentId, permissionLabel, type Agent } from '../../types/agent';
 import type { AgentWorkload } from '../../utils/assignees';
@@ -71,7 +72,7 @@ const AgentCard = ({ agent, workload, workloadMessage, onEdit, onDelete }: Agent
           variant="ghost"
           onClick={() => onEdit(agent)}
           aria-label={'Edit ' + agent.name}
-          leftIcon={<LuPencil />}
+          leftIcon={<EditIcon />}
         >
           Edit
         </Button>
@@ -81,7 +82,7 @@ const AgentCard = ({ agent, workload, workloadMessage, onEdit, onDelete }: Agent
           color="danger"
           onClick={() => onDelete(agent)}
           aria-label={'Delete ' + agent.name}
-          leftIcon={<LuTrash2 />}
+          leftIcon={<TrashIcon />}
         >
           Delete
         </Button>

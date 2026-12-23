@@ -1,15 +1,15 @@
 import { isCurrentSession } from '../../api/authenticatedFetch';
 import { Button, Grid, Progress, Stack } from '@onesmall/ui';
-import { useMemo, useState, type ReactNode } from 'react';
 import {
-  LuArrowLeft,
-  LuClock,
-  LuFolderX,
-  LuInbox,
-  LuPencil,
-  LuPlus,
-  LuTrash2,
-} from 'react-icons/lu';
+  ArrowLeftIcon,
+  ClockIcon,
+  EditIcon,
+  InboxIcon,
+  PlusIcon,
+  TrashIcon,
+} from '@onesmall/ui/icons';
+import { useMemo, useState, type ReactNode } from 'react';
+import { LuFolderX } from 'react-icons/lu';
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import EmptyState from '../../components/common/EmptyState';
 import SectionHeader from '../../components/common/SectionHeader';
@@ -47,7 +47,7 @@ const statusOrder = { 'in-progress': 0, todo: 1, done: 2 } as const;
 
 const BackLink = () => (
   <RouterLink to="/work/projects" className={styles.backLink}>
-    <LuArrowLeft aria-hidden="true" />
+    <ArrowLeftIcon className="tf-icon-inline" />
     All projects
   </RouterLink>
 );
@@ -111,7 +111,7 @@ const ProjectDetailPage = () => {
       'Project not found',
       <div className="tf-panel">
         <EmptyState
-          icon={<LuFolderX size={24} />}
+          icon={<LuFolderX />}
           title="This project doesn't exist"
           description="It may have been deleted, or the link is wrong."
         />
@@ -153,7 +153,7 @@ const ProjectDetailPage = () => {
             size="sm"
             color="primary"
             onClick={() => navigate('/work', { state: { newTask: Date.now(), projectId: id } })}
-            leftIcon={<LuPlus />}
+            leftIcon={<PlusIcon />}
           >
             New task in project
           </Button>
@@ -165,7 +165,7 @@ const ProjectDetailPage = () => {
               setEditing(true);
             }}
             disabled={editing}
-            leftIcon={<LuPencil />}
+            leftIcon={<EditIcon />}
           >
             Edit project
           </Button>
@@ -174,7 +174,7 @@ const ProjectDetailPage = () => {
             variant="ghost"
             color="danger"
             onClick={() => setDeleteTarget(project)}
-            leftIcon={<LuTrash2 />}
+            leftIcon={<TrashIcon />}
           >
             Delete
           </Button>
@@ -214,7 +214,7 @@ const ProjectDetailPage = () => {
               </ul>
             ) : (
               <EmptyState
-                icon={<LuInbox size={24} />}
+                icon={<InboxIcon />}
                 title="No tasks in this project yet"
                 description="Add one with “New task in project”, or pick this project when editing a task."
               />
@@ -238,7 +238,7 @@ const ProjectDetailPage = () => {
                 ))}
               </ol>
             ) : (
-              <EmptyState icon={<LuClock size={24} />} title="No activity yet" />
+              <EmptyState icon={<ClockIcon />} title="No activity yet" />
             )}
           </section>
         </Stack>

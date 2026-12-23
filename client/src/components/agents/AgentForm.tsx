@@ -1,6 +1,7 @@
 import { Button, Checkbox, Field, FieldGroup, Input, Select, Stack, Textarea } from '@onesmall/ui';
+import { PlusIcon } from '@onesmall/ui/icons';
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { LuPlus, LuSave } from 'react-icons/lu';
+import { LuSave } from 'react-icons/lu';
 import {
   AGENT_DESCRIPTION_MAX,
   AGENT_NAME_MAX,
@@ -219,7 +220,7 @@ const AgentForm = ({ agent, saving, error, onSubmit, onCancel }: AgentFormProps)
                   variant="ghost"
                   onClick={() => addSkill(skill)}
                   aria-label={'Add skill ' + skill}
-                  leftIcon={<LuPlus />}
+                  leftIcon={<PlusIcon />}
                 >
                   {skill}
                 </Button>

@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "apply_patch|Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npx --no-install modspack hook codex",
+            "statusMessage": "ModsPack: checking the change for secrets, personal data and hardcoded design values"
+          }
+        ]
+      }
+    ]
+  }
+}

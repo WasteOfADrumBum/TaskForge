@@ -6,6 +6,7 @@ import {
   SidebarItem,
   SidebarSection,
 } from '@onesmall/ui';
+import { SettingsIcon, UserIcon } from '@onesmall/ui/icons';
 import {
   LuBot,
   LuBookOpen,
@@ -18,8 +19,6 @@ import {
   LuNotebookPen,
   LuPalette,
   LuLogOut,
-  LuSettings,
-  LuUserRound,
 } from 'react-icons/lu';
 import { useLocation } from 'react-router-dom';
 import { useLogout } from '../../hooks/useLogout';
@@ -38,7 +37,7 @@ export const navItems = [
   { to: '/brand', label: 'Brand Studio', icon: LuPalette },
   { to: '/workforce', label: 'Workforce', icon: LuBot },
   { to: '/knowledge', label: 'Knowledge', icon: LuBookOpen },
-  { to: '/settings', label: 'Settings', icon: LuSettings },
+  { to: '/settings', label: 'Settings', icon: SettingsIcon },
 ];
 
 // Match whole path segments: '/workforce' must not count as the '/work' item.
@@ -85,7 +84,7 @@ const Sidebar = ({ onNavigate }: SidebarProps) => {
       <SidebarFooter>
         <div className={styles.account}>
           <span className={styles.avatar} aria-hidden="true">
-            <LuUserRound size={18} />
+            <UserIcon size={18} />
           </span>
           <div className={styles.accountText}>
             <p className="os-text-sm os-font-semibold os-m-0">Signed in</p>

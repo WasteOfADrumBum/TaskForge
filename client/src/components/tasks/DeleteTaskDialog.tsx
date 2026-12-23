@@ -1,5 +1,5 @@
 import { Button, Dialog } from '@onesmall/ui';
-import { LuTrash2 } from 'react-icons/lu';
+import { TrashIcon } from '@onesmall/ui/icons';
 import type { Task } from '../../types/task';
 
 interface DeleteTaskDialogProps {
@@ -27,7 +27,7 @@ const DeleteTaskDialog = ({
         <Button variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
           Cancel
         </Button>
-        <Button color="danger" onClick={onConfirm} loading={loading} leftIcon={<LuTrash2 />}>
+        <Button color="danger" onClick={onConfirm} loading={loading} leftIcon={<TrashIcon />}>
           Delete task
         </Button>
       </>

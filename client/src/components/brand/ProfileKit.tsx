@@ -1,6 +1,6 @@
 import { Button, Field, Stack, Textarea } from '@onesmall/ui';
+import { CopyIcon } from '@onesmall/ui/icons';
 import { useEffect, useState, type MouseEvent } from 'react';
-import { LuCopy } from 'react-icons/lu';
 import { isCurrentSession } from '../../api/authenticatedFetch';
 import { getSkills } from '../../api/career';
 import { getResume } from '../../api/resume';
@@ -175,7 +175,7 @@ const ProfileKit = ({ brand, brandsLoaded }: { brand?: BrandProfile; brandsLoade
                       void copy(event, spec, (spec.draft as { text: string }).text)
                     }
                     aria-label={'Copy ' + spec.label}
-                    leftIcon={<LuCopy focusable="false" />}
+                    leftIcon={<CopyIcon />}
                   >
                     Copy
                   </Button>

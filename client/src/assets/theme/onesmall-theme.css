@@ -8,6 +8,8 @@
 :root {
   --os-font-sans: 'Figtree', system-ui, sans-serif;
   --os-font-display: 'Figtree', system-ui, sans-serif;
+  /* Width of the fixed sidebar from 1024px. OneSmallUI's Sidebar reads it (default 16rem). */
+  --os-sidebar-width: 15.5rem;
 }
 
 :root,

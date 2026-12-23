@@ -1,10 +1,11 @@
-import type { IconType } from 'react-icons';
+import type { ComponentType } from 'react';
 
 interface MetricCardProps {
   label: string;
   value: number;
   detail: string;
-  icon: IconType;
+  /** A OneSmallUI icon (or, until 0.6.1, a react-icons icon); drawn decorative at 18px. */
+  icon: ComponentType<{ size?: number }>;
   /** Icon color: one of the brand colors, or muted text when left out. */
   accent?: 'primary' | 'secondary' | 'accent';
 }

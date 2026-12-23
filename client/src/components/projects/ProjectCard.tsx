@@ -1,5 +1,5 @@
 import { Button, Progress } from '@onesmall/ui';
-import { LuPencil, LuTrash2 } from 'react-icons/lu';
+import { EditIcon, TrashIcon } from '@onesmall/ui/icons';
 import { Link as RouterLink } from 'react-router-dom';
 import { getProjectId, type Project } from '../../types/project';
 import { isProjectAtRisk, type ProjectTaskStats } from '../../utils/projects';
@@ -63,7 +63,7 @@ const ProjectCard = ({ project, stats, onEdit, onDelete }: ProjectCardProps) => 
           variant="ghost"
           onClick={() => onEdit(project)}
           aria-label={'Edit ' + project.name}
-          leftIcon={<LuPencil />}
+          leftIcon={<EditIcon />}
         >
           Edit
         </Button>
@@ -73,7 +73,7 @@ const ProjectCard = ({ project, stats, onEdit, onDelete }: ProjectCardProps) => 
           color="danger"
           onClick={() => onDelete(project)}
           aria-label={'Delete ' + project.name}
-          leftIcon={<LuTrash2 />}
+          leftIcon={<TrashIcon />}
         >
           Delete
         </Button>

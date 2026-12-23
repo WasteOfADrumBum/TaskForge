@@ -1,6 +1,6 @@
 import { Badge, Button, Field, Input, Select, Stack, Textarea } from '@onesmall/ui';
+import { PlusIcon } from '@onesmall/ui/icons';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { LuPlus } from 'react-icons/lu';
 import { useGoals } from '../../hooks/useGoals';
 import { useToday } from '../../hooks/useToday';
 import {
@@ -292,7 +292,7 @@ const GoalsPage = () => {
               loading={isBusy('new')}
               // Adding before the list loads could be overwritten by that first load.
               disabled={!loaded}
-              leftIcon={<LuPlus focusable="false" />}
+              leftIcon={<PlusIcon />}
             >
               Add goal
             </Button>
