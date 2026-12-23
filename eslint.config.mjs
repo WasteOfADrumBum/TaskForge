@@ -5,6 +5,13 @@ import react from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 import prettier from 'eslint-config-prettier';
+import { createRequire } from 'node:module';
+
+// eslint-plugin-react 7.37's `version: 'detect'` calls context.getFilename(), which
+// ESLint 10 removed. Read the installed React version ourselves instead, so the
+// plugin never takes the detect path. Recheck when eslint-plugin-react ships
+// ESLint 10 support, then go back to 'detect' and drop the package.json override.
+const reactVersion = createRequire(import.meta.url)('react/package.json').version;
 
 export default tseslint.config(
   {
@@ -23,7 +30,7 @@ export default tseslint.config(
       globals: globals.browser,
     },
     settings: {
-      react: { version: 'detect' },
+      react: { version: reactVersion },
       'import/resolver': { typescript: true },
     },
     rules: {

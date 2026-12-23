@@ -172,9 +172,9 @@ test('every signed-in page passes on desktop and phone', async ({ page, playwrig
     baseURL: apiURL,
     extraHTTPHeaders: { Authorization: 'Bearer ' + token },
   });
-  let projectId = '';
-  let agentId = '';
-  let sourceId = '';
+  let projectId: string;
+  let agentId: string;
+  let sourceId: string;
   try {
     const project = await api.post('/api/projects', {
       data: { name: 'A11y project ' + randomUUID(), description: 'Synthetic project notes.' },
