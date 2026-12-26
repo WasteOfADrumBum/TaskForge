@@ -1,4 +1,4 @@
-<!-- Managed by One Small Engineering (one-small-engineering/ai-standards 1.0.0). Do not edit: put project rules in .ai/project.md. ose ai sync refreshes this file only while it is unmodified. -->
+<!-- Managed by One Small Engineering (one-small-engineering/ai-standards 1.1.0). Do not edit: put project rules in .ai/project.md. ose ai sync refreshes this file only while it is unmodified. -->
 
 # Persistent project learning
 

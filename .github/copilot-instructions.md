@@ -13,7 +13,7 @@ This project is governed by https://github.com/WasteOfADrumBum/one-small-enginee
 
 <!-- one-small-engineering:ai-standards v1 -->
 
-## One Small AI Engineering Standards (policy 1.0.0)
+## One Small AI Engineering Standards (policy 1.1.0)
 
 Shared policies from One Small Engineering apply here. Full text: `.ai/shared/`. Project rules: `.ai/project.md` and any text in this file outside managed blocks.
 
@@ -88,6 +88,14 @@ Shared policies from One Small Engineering apply here. Full text: `.ai/shared/`.
 - Project rules go in `.ai/project.md`. Never edit `.ai/shared/` or managed blocks; shared policies change only in One Small Engineering.
 - Do not promote a one-off preference to a shared rule; propose a shared-policy change when a correction applies across projects.
 
-Before work in an area, read its full policy (`autonomy.md`, `security.md`, `architecture.md`, `code-quality.md`, `testing.md`, `accessibility.md`, `documentation.md`, `completion.md`, `collaboration.md`, `learning.md`). Do not edit `.ai/shared/` or this block; they are managed from One Small Engineering with `ose ai sync`.
+### Project context docs and verification (`.ai/shared/project-context.md`)
+
+- Read the project's context docs before working in their area: `docs/PRODUCT.md` before changing behavior, scope or copy; `docs/DESIGN.md` before UI work; `docs/SECURITY.md` (the threat model) before touching auth, data, secrets, input handling, CI or dependencies.
+- Calibrate security work to `docs/SECURITY.md`: never weaken a control it lists, and do not add friction for a threat it marks accepted or out of scope. A change that adds an asset, entry point or trust boundary updates the threat model in the same PR.
+- Before reporting a change as done, follow `.claude/skills/verify/SKILL.md` (any agent can read it) and report each step as passed, failed or not run.
+- In public repositories these docs are public: no secrets, environment values, internal hostnames or step-by-step details of an unfixed weakness. Report those privately instead.
+- If a doc is still a starter, is missing, or contradicts the code, say so, follow the code and the owner's instructions, and propose the doc fix.
+
+Before work in an area, read its full policy (`autonomy.md`, `security.md`, `architecture.md`, `code-quality.md`, `testing.md`, `accessibility.md`, `documentation.md`, `completion.md`, `collaboration.md`, `learning.md`, `project-context.md`). Do not edit `.ai/shared/` or this block; they are managed from One Small Engineering with `ose ai sync`.
 
 <!-- /one-small-engineering:ai-standards -->
