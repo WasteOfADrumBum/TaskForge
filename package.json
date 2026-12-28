@@ -11,7 +11,7 @@
     "start": "concurrently \"npm --workspace client run start\" \"npm --workspace server run start\"",
     "lint": "npm run lint --workspace client && npm run lint --workspace server && eslint scripts e2e playwright.config.ts playwright.a11y.config.ts",
     "typecheck": "npm run typecheck --workspace client && node node_modules/typescript/bin/tsc --noEmit -p tsconfig.qa.json",
-    "typecheck:ts7": "node node_modules/typescript7/bin/tsc --noEmit -p client/tsconfig.ts7.json && node node_modules/typescript7/bin/tsc --noEmit -p server/tsconfig.ts7.json && node node_modules/typescript7/bin/tsc --noEmit -p tsconfig.qa.ts7.json",
+    "typecheck:ts7": "node node_modules/typescript7/bin/tsc --noEmit -p client/tsconfig.json && node node_modules/typescript7/bin/tsc --noEmit -p server/tsconfig.json && node node_modules/typescript7/bin/tsc --noEmit -p tsconfig.qa.json",
     "format": "prettier --write .",
     "test": "npm run test:client && npm run test:server",
     "test:client": "npm --workspace client run test",
@@ -49,7 +49,7 @@
     "one-small-modspack": "^2.0.0",
     "prettier": "^3.10.3",
     "ts-node": "^10.9.2",
-    "typescript": "5.9.3",
+    "typescript": "6.0.3",
     "typescript-eslint": "^8.77.0",
     "typescript7": "npm:typescript@^7.1.2"
   },
