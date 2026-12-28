@@ -10,3 +10,6 @@ vendor/deepmerge/license.txt
 .agents/
 .gemini/agents/
 .modspack/
+
+# Written by the Engineering Hub checkpoint CLI (JSON.stringify); formatting it here would fight every checkpoint.
+.engineering/state.json
