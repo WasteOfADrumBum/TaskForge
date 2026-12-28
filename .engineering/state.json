@@ -1,14 +1,14 @@
 {
   "stateVersion": 1,
-  "revision": 3,
-  "checkpointId": "handoff-refresh-2026-12-28",
+  "revision": 4,
+  "checkpointId": "provenance-2026-12-28",
   "projectId": "taskforge",
   "repository": "https://github.com/WasteOfADrumBum/TaskForge",
   "hub": "https://github.com/WasteOfADrumBum/one-small-engineering",
   "recorded": {
     "branch": "main",
-    "commit": "166b0df82d2db965a29e65060311ff5514b9ce62",
-    "recordedAt": "2026-12-28T16:14:09Z"
+    "commit": "6ce35246f1cee430669f037d8f5758cc0405942b",
+    "recordedAt": "2026-12-28T17:36:37Z"
   },
   "development": {
     "milestone": "TaskForge 1.0.0 live; One Small suite adoption phase 1 done",
@@ -18,7 +18,8 @@
     "lastCompleted": [
       "PR #101 (phase 1: OneSmallUI icons and components, ModsPack guards) merged 2026-12-20",
       "PRs #93 to #96 and #102 (2026-12-23): dependency majors and grouped updates",
-      "PR #103 (2026-12-26): product, design and threat model docs plus a verify skill"
+      "PR #103 (2026-12-26): product, design and threat model docs plus a verify skill",
+      "PR #105 (2026-12-28): AI provenance adopted: agents sign commits (AI-Agent trailers), fill the PR Provenance section and append .engineering/PROVENANCE.md; advisory Provenance check added"
     ],
     "inProgress": [],
     "nextAction": "Phase 2 starts on a new branch from main after the next @onesmall/ui npm release (npm latest is still 0.6.0, checked 2026-12-28): upgrade it, swap the remaining icons plus BotOffIcon, LinkButton to Button as RouterLink, local SVG brand logos, regenerate onesmall-theme.css."
@@ -174,10 +175,10 @@
   },
   "handoff": {
     "lastAgent": {
-      "tool": "Claude Code",
-      "model": "claude-opus-5-5"
+      "tool": "Claude Code (Claude Duet)",
+      "model": null
     },
-    "checkpointedAt": "2026-12-28T16:14:09Z",
+    "checkpointedAt": "2026-12-28T17:36:37Z",
     "unfinished": [
       "Owner: GEMINI_API_KEY and AI_KEY_ENCRYPTION_KEY on Render, then a live AI provider test",
       "Owner: Google and GitHub OAuth apps plus their Render variables to turn on social sign-in",

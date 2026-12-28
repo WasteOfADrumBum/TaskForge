@@ -1,4 +1,4 @@
-<!-- generated from .engineering/state.json (revision 3); edit state.json through a checkpoint, not this file -->
+<!-- generated from .engineering/state.json (revision 4); edit state.json through a checkpoint, not this file -->
 
 # taskforge: development status
 
@@ -7,8 +7,8 @@ All values are **agent-reported**, not independently verified. Check GitHub befo
 - Milestone: TaskForge 1.0.0 live; One Small suite adoption phase 1 done
 - Active task: none recorded
 - Branch: `main`
-- Recorded commit: `166b0df` on `main`
-- Last checkpoint: 2026-12-28T16:14:09Z by Claude Code
+- Recorded commit: `6ce3524` on `main`
+- Last checkpoint: 2026-12-28T17:36:37Z by Claude Code (Claude Duet)
 
 ## Next action
 
@@ -19,6 +19,7 @@ Phase 2 starts on a new branch from main after the next @onesmall/ui npm release
 - PR #101 (phase 1: OneSmallUI icons and components, ModsPack guards) merged 2026-12-20
 - PRs #93 to #96 and #102 (2026-12-23): dependency majors and grouped updates
 - PR #103 (2026-12-26): product, design and threat model docs plus a verify skill
+- PR #105 (2026-12-28): AI provenance adopted: agents sign commits (AI-Agent trailers), fill the PR Provenance section and append .engineering/PROVENANCE.md; advisory Provenance check added
 
 ## In progress
 

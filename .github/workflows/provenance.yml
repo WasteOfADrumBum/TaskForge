@@ -1,0 +1,40 @@
+name: Provenance
+
+# Advisory check from One Small Engineering (policy `provenance`, .ai/shared/provenance.md).
+# It looks for a "## Provenance" section with at least one "- <agent> | <role> | <why> | <checked>"
+# line in the pull request body and warns when there is none. It never fails, needs no checkout,
+# no token and no secrets, and is not a required check. Bot pull requests are skipped.
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+jobs:
+  provenance:
+    name: Provenance (advisory)
+    if: github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    continue-on-error: true
+    steps:
+      - name: Look for a Provenance section (never fails)
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync, appendFileSync } from 'node:fs'
+          const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'))
+          const lines = String(event.pull_request?.body || '').split(/\r?\n/)
+          const start = lines.findIndex(l => /^#{2,3}\s*Provenance\s*$/i.test(l.trim()))
+          const section = []
+          if (start !== -1) for (const l of lines.slice(start + 1)) { if (/^#{1,3}\s/.test(l)) break; section.push(l) }
+          const valid = section.filter(l => /^\s*[-*]\s*[a-z0-9][a-z0-9-]*\s*\|\s*(made|reviewed|approved|merged|reverted)\s*\|\s*\S.*\|\s*\S/i.test(l))
+          const summary = process.env.GITHUB_STEP_SUMMARY
+          let text
+          if (start === -1) text = 'No "## Provenance" section in the PR body. Add one line per agent: - <agent id> | <role> | <why> | <checked> (.ai/shared/provenance.md).'
+          else if (!valid.length) text = 'The Provenance section has no valid line. Use: - <agent id> | made|reviewed|approved|merged|reverted | <why> | <checked>.'
+          if (text) console.log(`::warning title=Provenance (advisory)::${text}`)
+          else console.log(`Provenance: ${valid.length} line(s) found.`)
+          if (summary) appendFileSync(summary, `## Provenance (advisory)\n\n${text || `${valid.length} valid line(s):\n\n${valid.map(l => l.trim()).join('\n')}`}\n`)
+          JS

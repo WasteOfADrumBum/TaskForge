@@ -4,7 +4,7 @@
     "id": "one-small-engineering/ai-standards",
     "repository": "WasteOfADrumBum/one-small-engineering"
   },
-  "policyVersion": "1.2.0",
+  "policyVersion": "1.3.0",
   "adapters": ["claude", "codex", "copilot", "gemini", "chatgpt"],
   "projectFile": ".ai/project.md",
   "files": {
@@ -12,60 +12,63 @@
       "sha256": "7cb7a74ca8f5926077a34d14cf927b65556299069c1ccebab3aa57f8ccc64350"
     },
     ".ai/chatgpt-project-instructions.md": {
-      "sha256": "c9cd4b06674fcb56105400d12936e957c64140217b743393d6e1265afbf03d4d"
+      "sha256": "49c9303c7692ba39a0ec5bdd5c04e6a2b913dfa87db7b41b4d84f90d043befd4"
     },
     ".ai/shared/accessibility.md": {
-      "sha256": "736ed2634d9636c86c65c9adaaa25419c45424e3740a076dc48d70f795cae416"
+      "sha256": "a60ca569aa35e9bf60048e94d9b72e9d612f3c9d92ba66b671a98314d88c7105"
     },
     ".ai/shared/architecture.md": {
-      "sha256": "a4bdb38a59e5681fec715a235eb7c9df6ced05336449d1059987d015238160db"
+      "sha256": "22772e0a7df6e658f254f2fddcb501134e6583c5572ad701099b24ec03cfe504"
     },
     ".ai/shared/autonomy.md": {
-      "sha256": "cc2de0617aae9ca02a5934257e0808a357f4c3531375f2c7a0962d84640fb767"
+      "sha256": "bda3ad5a9bbb0d4c0fd5a0c9b12668687b3d10acb946834dbd20b45628de1734"
     },
     ".ai/shared/code-quality.md": {
-      "sha256": "0fceb84c338e82fa634bb41a02a2a8aba17ad74abb7743ac82c0e15cab2cb933"
+      "sha256": "0bbe3879d5e422169d5112cccf38afebbdc5f95041668b0a4a12ecacdaba91df"
     },
     ".ai/shared/collaboration.md": {
-      "sha256": "d1e73d1c6d896af66af6b6e04fd7846396e395e7884c6ec580b26c8209cbbfaf"
+      "sha256": "50ef014688c038c313339093e0b293c9796bcb56d23c2d089133ceb724e7895d"
     },
     ".ai/shared/completion.md": {
-      "sha256": "1812fac1a551e1ecb6dad5ef65d23966469d265b755c1bd8824759a83b6134f6"
+      "sha256": "5bae3a97d03c54ea3441546891b126b5a9135a3770e5e19c8e46511cf06120e3"
     },
     ".ai/shared/documentation.md": {
-      "sha256": "a2d3a7bd189286b2162b07ace6f5542ea78d355d7d2b3a33947c1205dbe84c2b"
+      "sha256": "b772bff3df5d6657002fdeb6554beab4e85aeda32e9ebda209f824af8c62aff2"
     },
     ".ai/shared/learning.md": {
-      "sha256": "679dce8c9c9df1712c47dd9d08be7dc38f08bdbdcffcc05dc4d3b914c7762e40"
+      "sha256": "740e9e3c14b3db9cc72fed7f5e73dc4de229ff10cd1d8fa054a0a805b7145522"
     },
     ".ai/shared/project-context.md": {
-      "sha256": "e6d8902074e4ee0216daab078e7a03300e41ad065d1937ed89b88e4274adc24c"
+      "sha256": "4cee58d9a2f50b6c889ca7c6a858c3a1e7e5b372c7fc3589f6d23361c4a52cbb"
+    },
+    ".ai/shared/provenance.md": {
+      "sha256": "3c45aca944f47dde052011a1a484859b9423aff6d68292762394ac01874f3d78"
     },
     ".ai/shared/security.md": {
-      "sha256": "0de32294c5b2ab9636079e9de207562e965f870e16cbcb2e4e27906e161de586"
+      "sha256": "52c4fc6a71b26dfd9fdb802a99fdd59fcfc5b35c6f5a22f31e0ea95f428e4b72"
     },
     ".ai/shared/testing.md": {
-      "sha256": "36e9c1bd794434e05dc9a192b88f75f0f20ba287de8992138b77dd2bf649fa32"
+      "sha256": "873a5cddd19c64416189a662ac710a82390fdf94eca6ad823aacd2e3d4a439ee"
     }
   },
   "blocks": {
     ".github/copilot-instructions.md": {
-      "sha256": "aec14f319109fd0351b30e4be20d7014d6929d680f708c1ea6b29f019002c593",
+      "sha256": "f8ec0db83cf82c5546b8a258a16dc8744b8e0f37069f39ab2d4fe6c7d52e3c3f",
       "createdFile": false
     },
     "AGENTS.md": {
-      "sha256": "9b1cdb8ac665fec0bfaf97d3d4e2f44817ea8ad155490333ca6c9a1fa1bf30ac",
+      "sha256": "251c8bd1c20dc447f702452f5fb0ebf13e2f27dc4bffcc58dfb3d7d965cab958",
       "createdFile": false
     },
     "CLAUDE.md": {
-      "sha256": "b5658a5d553d203b8877f2677c7fa1a58f4601321473d040b7216f7b55f9131b",
+      "sha256": "91b161750099dc8734e9c8e8090ae6d234d46378c92a21e18a1b3d21cd91655b",
       "createdFile": false
     },
     "GEMINI.md": {
-      "sha256": "aec14f319109fd0351b30e4be20d7014d6929d680f708c1ea6b29f019002c593",
+      "sha256": "f8ec0db83cf82c5546b8a258a16dc8744b8e0f37069f39ab2d4fe6c7d52e3c3f",
       "createdFile": false
     }
   },
   "installedAt": "2026-11-20T03:50:33Z",
-  "updatedAt": "2026-12-28T16:11:54Z"
+  "updatedAt": "2026-12-28T17:37:50Z"
 }
