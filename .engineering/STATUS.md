@@ -1,26 +1,24 @@
-<!-- generated from .engineering/state.json (revision 2); edit state.json through a checkpoint, not this file -->
+<!-- generated from .engineering/state.json (revision 3); edit state.json through a checkpoint, not this file -->
 
 # taskforge: development status
 
 All values are **agent-reported**, not independently verified. Check GitHub before relying on them.
 
-- Milestone: One Small suite adoption (OneSmallUI + ModsPack)
-- Active task: onesmall-phase1: OneSmallUI icons and components, ModsPack guards, green audit gate
-- Branch: `claude/onesmallui-modspack-phase1` · PR #101
-- Recorded commit: `1267ffe` on `claude/onesmallui-modspack-phase1`
-- Last checkpoint: 2026-12-20T13:24:41Z by claude-chat
+- Milestone: TaskForge 1.0.0 live; One Small suite adoption phase 1 done
+- Active task: none recorded
+- Branch: `main`
+- Recorded commit: `166b0df` on `main`
+- Last checkpoint: 2026-12-28T16:14:09Z by Claude Code
 
 ## Next action
 
-Wait for CI and human review of PR #101. After the next @onesmall/ui release (0.6.1 or 0.7.0) is published, start phase 2 on a new branch from main.
+Phase 2 starts on a new branch from main after the next @onesmall/ui npm release (npm latest is still 0.6.0, checked 2026-12-28): upgrade it, swap the remaining icons plus BotOffIcon, LinkButton to Button as RouterLink, local SVG brand logos, regenerate onesmall-theme.css.
 
 ## Completed
 
-- Merged main (PR #98 advisory ModsPack release check, PR #99 audit fix) into the branch; main kept its lockfile and workflow
-- 23 icons moved from react-icons to @onesmall/ui/icons (every 0.6.0 glyph that matches); tf-icon-inline for icons in running text
-- EmptyState wraps OneSmallUI EmptyState (h3, compact); DemoBanner uses OneSmallUI Alert in the same landmark
-- --os-sidebar-width and --os-shadow-md tokens replace hardcoded values; unused App.css removed
-- ModsPack 2.0.0 guards installed for Claude Code, Codex and Gemini; design gate reads onesmall-theme.css; release check stays advisory (mode in modspack.config.json)
+- PR #101 (phase 1: OneSmallUI icons and components, ModsPack guards) merged 2026-12-20
+- PRs #93 to #96 and #102 (2026-12-23): dependency majors and grouped updates
+- PR #103 (2026-12-26): product, design and threat model docs plus a verify skill
 
 ## In progress
 

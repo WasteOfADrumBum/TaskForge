@@ -4,7 +4,7 @@
     "id": "one-small-engineering/ai-standards",
     "repository": "WasteOfADrumBum/one-small-engineering"
   },
-  "policyVersion": "1.1.0",
+  "policyVersion": "1.2.0",
   "adapters": ["claude", "codex", "copilot", "gemini", "chatgpt"],
   "projectFile": ".ai/project.md",
   "files": {
@@ -12,60 +12,60 @@
       "sha256": "7cb7a74ca8f5926077a34d14cf927b65556299069c1ccebab3aa57f8ccc64350"
     },
     ".ai/chatgpt-project-instructions.md": {
-      "sha256": "efb5a9937872c2f9d2f7912e6f0b40bd5e1a4ac807122dec2e28f6bf2b990993"
+      "sha256": "c9cd4b06674fcb56105400d12936e957c64140217b743393d6e1265afbf03d4d"
     },
     ".ai/shared/accessibility.md": {
-      "sha256": "d5d766208383ec06695981b39fab68b43916149255329836e842110844b23aa3"
+      "sha256": "736ed2634d9636c86c65c9adaaa25419c45424e3740a076dc48d70f795cae416"
     },
     ".ai/shared/architecture.md": {
-      "sha256": "d0a876b59819e1394e450aa6f55694253469d352c35124e5f0f05e016ad396a6"
+      "sha256": "a4bdb38a59e5681fec715a235eb7c9df6ced05336449d1059987d015238160db"
     },
     ".ai/shared/autonomy.md": {
-      "sha256": "ce07c5cabc0ba23f5c76a42042c741d398770c5591b9c3678ede041d5395e558"
+      "sha256": "cc2de0617aae9ca02a5934257e0808a357f4c3531375f2c7a0962d84640fb767"
     },
     ".ai/shared/code-quality.md": {
-      "sha256": "26a366c60a841edfc59de75dc5deb7d8d9aae5ac6da15a34a9c139640771a7c6"
+      "sha256": "0fceb84c338e82fa634bb41a02a2a8aba17ad74abb7743ac82c0e15cab2cb933"
     },
     ".ai/shared/collaboration.md": {
-      "sha256": "bb21d2ad1519d8145ca0f8cc687b7fd3af803c1b17ad8229ffe202290c64b255"
+      "sha256": "d1e73d1c6d896af66af6b6e04fd7846396e395e7884c6ec580b26c8209cbbfaf"
     },
     ".ai/shared/completion.md": {
-      "sha256": "93147a68b53702050d4b6371ba975dbe96e941a062c9fcdbbd748d4b8380e251"
+      "sha256": "1812fac1a551e1ecb6dad5ef65d23966469d265b755c1bd8824759a83b6134f6"
     },
     ".ai/shared/documentation.md": {
-      "sha256": "8f1b400083f075d8c3a39838f63a1d24f813bd5583de502883062ba627df1c0b"
+      "sha256": "a2d3a7bd189286b2162b07ace6f5542ea78d355d7d2b3a33947c1205dbe84c2b"
     },
     ".ai/shared/learning.md": {
-      "sha256": "e165df0ccb8d87af25f8a66314adab3977f9cb00c53fc815be3c0bd2bcd94ed5"
+      "sha256": "679dce8c9c9df1712c47dd9d08be7dc38f08bdbdcffcc05dc4d3b914c7762e40"
     },
     ".ai/shared/project-context.md": {
-      "sha256": "d6a94b0c54ed8f82a2fc8ff6777fdc672dbc796aca113ffe5f72f6943d09fbae"
+      "sha256": "e6d8902074e4ee0216daab078e7a03300e41ad065d1937ed89b88e4274adc24c"
     },
     ".ai/shared/security.md": {
-      "sha256": "01240ec23ba8c8c7d0a2e175ea1fd6b7d42285e8693dc1a4db77363cff81379b"
+      "sha256": "0de32294c5b2ab9636079e9de207562e965f870e16cbcb2e4e27906e161de586"
     },
     ".ai/shared/testing.md": {
-      "sha256": "054273d3d28a0b6ff69f3221810167236e7207726ae9695dfd552c8f7c17560f"
+      "sha256": "36e9c1bd794434e05dc9a192b88f75f0f20ba287de8992138b77dd2bf649fa32"
     }
   },
   "blocks": {
     ".github/copilot-instructions.md": {
-      "sha256": "2743c14f0693ce5d94707aeaea922e547b017607ec720c691e7b78bf6d2c2866",
+      "sha256": "aec14f319109fd0351b30e4be20d7014d6929d680f708c1ea6b29f019002c593",
       "createdFile": false
     },
     "AGENTS.md": {
-      "sha256": "552c023f1354ca33da45b5a5a4ca90c4fbb4d5a14fdade2dec157515de0da0f6",
+      "sha256": "9b1cdb8ac665fec0bfaf97d3d4e2f44817ea8ad155490333ca6c9a1fa1bf30ac",
       "createdFile": false
     },
     "CLAUDE.md": {
-      "sha256": "d60ced41fd37fd3c25d52a593d6aeeb2801b3984b0b301f3995d45b2b027a04b",
+      "sha256": "b5658a5d553d203b8877f2677c7fa1a58f4601321473d040b7216f7b55f9131b",
       "createdFile": false
     },
     "GEMINI.md": {
-      "sha256": "2743c14f0693ce5d94707aeaea922e547b017607ec720c691e7b78bf6d2c2866",
+      "sha256": "aec14f319109fd0351b30e4be20d7014d6929d680f708c1ea6b29f019002c593",
       "createdFile": false
     }
   },
   "installedAt": "2026-11-20T03:50:33Z",
-  "updatedAt": "2026-12-26T01:52:13Z"
+  "updatedAt": "2026-12-28T16:11:54Z"
 }
