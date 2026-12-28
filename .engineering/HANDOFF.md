@@ -1,24 +1,28 @@
-<!-- generated from .engineering/state.json (revision 2) -->
+<!-- generated from .engineering/state.json (revision 3) -->
 
 # Handoff: taskforge
 
 Read this, then **verify against GitHub** (branch head, open PRs, CI) before continuing. Nothing below is independently verified.
 
-- Checkpoint: revision 2, `onesmall-phase1-merge-1267ffe`, 2026-12-20T13:24:41Z by claude-chat (claude-opus-5-5)
+- Checkpoint: revision 3, `handoff-refresh-2026-12-28`, 2026-12-28T16:14:09Z by Claude Code (claude-opus-5-5)
 - Written by: a local edit that the agent then pushed; confirm the branch head matches
 - Uncommitted work outside this checkpoint: **none**
 
 ## Continue with
 
-Phase 1 is on PR #101 (not merged). Read the PR description for checks and manual checks. Do not merge without Joshua Small. For phase 2, branch from main after the release, then follow the PR description phase 2 list.
+Trust GitHub over this file. Context docs: docs/PRODUCT.md, docs/DESIGN.md, docs/SECURITY.md (threat model), .claude/skills/verify/SKILL.md. The Atlassian Jira site closed on 2026-12-16 by Joshua Small's choice, so KAN ids in docs are historical references. Do not merge without passing CI.
 
 ## Unfinished
 
-- Phase 2: upgrade @onesmall/ui after its next release, swap 24 icons it adds plus BotOffIcon, LinkButton to Button as={RouterLink}, local SVG brand logos, regenerate onesmall-theme.css with the theme generator
+- Owner: GEMINI_API_KEY and AI_KEY_ENCRYPTION_KEY on Render, then a live AI provider test
+- Owner: Google and GitHub OAuth apps plus their Render variables to turn on social sign-in
+- Owner: real production export and verify with the KAN-53 backup tool
+- Owner: Phase 3 acceptance (KAN-27) and Phase 8 safeguards decision
+- Owner: Protect main ruleset (none on this repo, checked 2026-12-28)
 
 ## Blockers
 
-- Phase 2 waits on the next @onesmall/ui npm release (maintainer publishes manually)
+- Phase 2 waits on the next @onesmall/ui release (owner publishes)
 
 ## Decisions
 
@@ -37,5 +41,6 @@ Phase 1 is on PR #101 (not merged). Read the PR description for checks and manua
 
 ## Unresolved decisions
 
-- Switch ModsPack mode from advisory to enforce now that release-check reports READY locally?
-- Seven icons have no OneSmallUI glyph (Circle, FolderX, ListTodo, static loader, Play, Signpost, UserRoundX): draw them in OneSmallUI before its next release, or keep react-icons for them.
+- Switch ModsPack from advisory to enforce?
+- Seven icons have no OneSmallUI glyph: draw them before its next release, or keep react-icons for them
+- Phase 8 repo access and safeguards (owner)

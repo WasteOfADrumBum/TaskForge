@@ -1,32 +1,27 @@
 {
   "stateVersion": 1,
-  "revision": 2,
-  "checkpointId": "onesmall-phase1-merge-1267ffe",
+  "revision": 3,
+  "checkpointId": "handoff-refresh-2026-12-28",
   "projectId": "taskforge",
   "repository": "https://github.com/WasteOfADrumBum/TaskForge",
   "hub": "https://github.com/WasteOfADrumBum/one-small-engineering",
   "recorded": {
-    "branch": "claude/onesmallui-modspack-phase1",
-    "commit": "1267ffec71a1849441e26f25f1604b9d090a4b54",
-    "recordedAt": "2026-12-20T13:24:41Z"
+    "branch": "main",
+    "commit": "166b0df82d2db965a29e65060311ff5514b9ce62",
+    "recordedAt": "2026-12-28T16:14:09Z"
   },
   "development": {
-    "milestone": "One Small suite adoption (OneSmallUI + ModsPack)",
-    "activeTask": {
-      "id": "onesmall-phase1",
-      "title": "OneSmallUI icons and components, ModsPack guards, green audit gate"
-    },
-    "workingBranch": "claude/onesmallui-modspack-phase1",
-    "activePr": 101,
+    "milestone": "TaskForge 1.0.0 live; One Small suite adoption phase 1 done",
+    "activeTask": null,
+    "workingBranch": "main",
+    "activePr": null,
     "lastCompleted": [
-      "Merged main (PR #98 advisory ModsPack release check, PR #99 audit fix) into the branch; main kept its lockfile and workflow",
-      "23 icons moved from react-icons to @onesmall/ui/icons (every 0.6.0 glyph that matches); tf-icon-inline for icons in running text",
-      "EmptyState wraps OneSmallUI EmptyState (h3, compact); DemoBanner uses OneSmallUI Alert in the same landmark",
-      "--os-sidebar-width and --os-shadow-md tokens replace hardcoded values; unused App.css removed",
-      "ModsPack 2.0.0 guards installed for Claude Code, Codex and Gemini; design gate reads onesmall-theme.css; release check stays advisory (mode in modspack.config.json)"
+      "PR #101 (phase 1: OneSmallUI icons and components, ModsPack guards) merged 2026-12-20",
+      "PRs #93 to #96 and #102 (2026-12-23): dependency majors and grouped updates",
+      "PR #103 (2026-12-26): product, design and threat model docs plus a verify skill"
     ],
     "inProgress": [],
-    "nextAction": "Wait for CI and human review of PR #101. After the next @onesmall/ui release (0.6.1 or 0.7.0) is published, start phase 2 on a new branch from main."
+    "nextAction": "Phase 2 starts on a new branch from main after the next @onesmall/ui npm release (npm latest is still 0.6.0, checked 2026-12-28): upgrade it, swap the remaining icons plus BotOffIcon, LinkButton to Button as RouterLink, local SVG brand logos, regenerate onesmall-theme.css."
   },
   "decisions": {
     "made": [
@@ -79,8 +74,9 @@
       "One Small UI stays pinned exactly until phase 2 upgrades it"
     ],
     "unresolved": [
-      "Switch ModsPack mode from advisory to enforce now that release-check reports READY locally?",
-      "Seven icons have no OneSmallUI glyph (Circle, FolderX, ListTodo, static loader, Play, Signpost, UserRoundX): draw them in OneSmallUI before its next release, or keep react-icons for them."
+      "Switch ModsPack from advisory to enforce?",
+      "Seven icons have no OneSmallUI glyph: draw them before its next release, or keep react-icons for them",
+      "Phase 8 repo access and safeguards (owner)"
     ]
   },
   "verification": {
@@ -178,17 +174,21 @@
   },
   "handoff": {
     "lastAgent": {
-      "tool": "claude-chat",
+      "tool": "Claude Code",
       "model": "claude-opus-5-5"
     },
-    "checkpointedAt": "2026-12-20T13:24:41Z",
+    "checkpointedAt": "2026-12-28T16:14:09Z",
     "unfinished": [
-      "Phase 2: upgrade @onesmall/ui after its next release, swap 24 icons it adds plus BotOffIcon, LinkButton to Button as={RouterLink}, local SVG brand logos, regenerate onesmall-theme.css with the theme generator"
+      "Owner: GEMINI_API_KEY and AI_KEY_ENCRYPTION_KEY on Render, then a live AI provider test",
+      "Owner: Google and GitHub OAuth apps plus their Render variables to turn on social sign-in",
+      "Owner: real production export and verify with the KAN-53 backup tool",
+      "Owner: Phase 3 acceptance (KAN-27) and Phase 8 safeguards decision",
+      "Owner: Protect main ruleset (none on this repo, checked 2026-12-28)"
     ],
     "blockers": [
-      "Phase 2 waits on the next @onesmall/ui npm release (maintainer publishes manually)"
+      "Phase 2 waits on the next @onesmall/ui release (owner publishes)"
     ],
-    "continuation": "Phase 1 is on PR #101 (not merged). Read the PR description for checks and manual checks. Do not merge without Joshua Small. For phase 2, branch from main after the release, then follow the PR description phase 2 list.",
+    "continuation": "Trust GitHub over this file. Context docs: docs/PRODUCT.md, docs/DESIGN.md, docs/SECURITY.md (threat model), .claude/skills/verify/SKILL.md. The Atlassian Jira site closed on 2026-12-16 by Joshua Small's choice, so KAN ids in docs are historical references. Do not merge without passing CI.",
     "uncommittedWorkOutsideCheckpoint": "none",
     "persistedBy": "local-file"
   },

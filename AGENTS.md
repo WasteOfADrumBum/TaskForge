@@ -152,7 +152,7 @@ This project is governed by https://github.com/WasteOfADrumBum/one-small-enginee
 
 <!-- one-small-engineering:ai-standards v1 -->
 
-## One Small AI Engineering Standards (policy 1.1.0)
+## One Small AI Engineering Standards (policy 1.2.0)
 
 Shared policies from One Small Engineering apply here. Full text: `.ai/shared/`. Project rules: `.ai/project.md` and any text in this file outside managed blocks.
 
@@ -220,6 +220,7 @@ Shared policies from One Small Engineering apply here. Full text: `.ai/shared/`.
 - Roles: Architect (assess, design, plan), Developer (build), QA (test, accessibility, regression), Reviewer (review, security, acceptance).
 - Parallel agents only on independent work, never on the same files; use worktrees or branches where supported, otherwise run the roles in sequence with the same checks.
 - No agent approves its own work. Hand off with done, remaining, branch and commit, checks and results, blockers and the next step; follow the project's continuity contract if it has one.
+- Keep the handoff current: any PR with a meaningful change (feature, fix, decision, new blocker or owner step) also refreshes the project's checkpoint, `.engineering/state.json`, which regenerates `.engineering/HANDOFF.md` and `STATUS.md`. Start every session by reading `.engineering/HANDOFF.md`. A repository without `.engineering/` gets the continuity install first.
 
 ### Persistent project learning (`.ai/shared/learning.md`)
 
