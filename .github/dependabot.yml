@@ -20,6 +20,10 @@ updates:
       day: monday
     open-pull-requests-limit: 5
     groups:
+      # The backup scripts need the mongodb driver and bson on the same major (mixing them throws
+      # BSONVersionError), so both move in one PR. Listed first so it wins over minor-and-patch.
+      mongodb-driver:
+        patterns: ['mongodb', 'bson']
       # Minor and patch updates together; majors one at a time so each can be reviewed.
       minor-and-patch:
         update-types: [minor, patch]
