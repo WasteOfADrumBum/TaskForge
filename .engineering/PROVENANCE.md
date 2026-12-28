@@ -9,3 +9,4 @@ One line per pull request, oldest first: `- <date, UTC> | <#PR or branch> | <age
 - 2026-12-28 | #105 | claude-duet: made | adopt AI provenance (ai-standards 1.3.0): agent instructions, PR template, this ledger and an advisory check
 - 2026-12-28 | #111 | claude-duet: made | move the backup scripts to mongodb driver 8 and bson 8 together, and have Dependabot group them, since either one alone fails
 - 2026-12-28 | #114 | claude-duet: made | type-check with TypeScript 7 via an alias and TS 7 config overlays while tools that need 5.9 keep it, so Dependabot stops opening TS 7 PRs that cannot install
+- 2026-12-28 | #116 | claude-duet: made | move to TypeScript 6.0.3 and make the real configs valid on both 6 and 7, retiring the TS 7 overlays

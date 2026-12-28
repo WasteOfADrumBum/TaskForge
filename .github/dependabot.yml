@@ -19,7 +19,7 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
-    # `typescript` stays on 5.9 because typescript-eslint, ts-node and tsup need its JavaScript API,
+    # `typescript` stays on 6.0 because typescript-eslint, ts-jest, ts-node and tsup need its JavaScript API,
     # which TypeScript 7 does not ship. TypeScript 7 itself is the `typescript7` alias and still gets
     # updates. See docs/typescript-7.md.
     ignore:

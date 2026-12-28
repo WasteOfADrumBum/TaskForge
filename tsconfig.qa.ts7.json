@@ -1,4 +1,0 @@
-{
-  "extends": "./tsconfig.qa.json",
-  "compilerOptions": { "moduleResolution": "Bundler", "types": ["node", "jest"] }
-}

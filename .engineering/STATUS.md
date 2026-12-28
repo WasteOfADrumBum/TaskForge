@@ -1,4 +1,4 @@
-<!-- generated from .engineering/state.json (revision 6); edit state.json through a checkpoint, not this file -->
+<!-- generated from .engineering/state.json (revision 7); edit state.json through a checkpoint, not this file -->
 
 # taskforge: development status
 
@@ -7,8 +7,8 @@ All values are **agent-reported**, not independently verified. Check GitHub befo
 - Milestone: TaskForge 1.0.0 live; One Small suite adoption phase 1 done
 - Active task: none recorded
 - Branch: `main`
-- Recorded commit: `2517515` on `main`
-- Last checkpoint: 2026-12-28T21:12:08Z by Claude Code (Claude Duet)
+- Recorded commit: `99b2c3c` on `main`
+- Last checkpoint: 2026-12-28T21:39:58Z by Claude Code (Claude Duet)
 
 ## Next action
 
@@ -22,6 +22,7 @@ Phase 2 starts on a new branch from main after the next @onesmall/ui npm release
 - PR #105 (2026-12-28): AI provenance adopted: agents sign commits (AI-Agent trailers), fill the PR Provenance section and append .engineering/PROVENANCE.md; advisory Provenance check added
 - PR #111 (2026-12-28): backup scripts' mongodb driver 8.0 and bson 8 move together (each alone throws BSONVersionError); Dependabot groups them from now on; supersedes #108 and #109
 - PR #114 (2026-12-28): client, server and QA also type-checked with TypeScript 7.1.2 via a typescript7 alias and tsconfig.ts7.json overlays; 5.9 stays for typescript-eslint, ts-node, tsup and the build; TS 5.9 calls name their copy (docs/typescript-7.md); supersedes Dependabot #112
+- PR #116 (2026-12-28): typescript 6.0.3; configs list types and use Bundler resolution so they pass on TS 6 and TS 7, so the tsconfig.ts7.json overlays are gone; npm run dev (ts-node) not exercised; supersedes Dependabot #115
 
 ## In progress
 
@@ -29,7 +30,7 @@ _none recorded_
 
 ## Tests (agent-reported)
 
-- `npm run format:check && npm run typecheck && npm run typecheck:ts7 && npm run build`: pass, 2026-12-28T21:12:08Z
+- `npm run format:check && lint && typecheck && typecheck:ts7 && npm test && npm run build`: pass, 2026-12-28T21:39:58Z
 
 ## Unverified changes
 
