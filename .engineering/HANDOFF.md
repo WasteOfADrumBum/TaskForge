@@ -1,10 +1,10 @@
-<!-- generated from .engineering/state.json (revision 4) -->
+<!-- generated from .engineering/state.json (revision 5) -->
 
 # Handoff: taskforge
 
 Read this, then **verify against GitHub** (branch head, open PRs, CI) before continuing. Nothing below is independently verified.
 
-- Checkpoint: revision 4, `provenance-2026-12-28`, 2026-12-28T17:36:37Z by Claude Code (Claude Duet)
+- Checkpoint: revision 5, `mongodb8-2026-12-28`, 2026-12-28T20:53:37Z by Claude Code (Claude Duet)
 - Written by: a local edit that the agent then pushed; confirm the branch head matches
 - Uncommitted work outside this checkpoint: **none**
 

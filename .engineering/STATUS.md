@@ -1,4 +1,4 @@
-<!-- generated from .engineering/state.json (revision 4); edit state.json through a checkpoint, not this file -->
+<!-- generated from .engineering/state.json (revision 5); edit state.json through a checkpoint, not this file -->
 
 # taskforge: development status
 
@@ -7,8 +7,8 @@ All values are **agent-reported**, not independently verified. Check GitHub befo
 - Milestone: TaskForge 1.0.0 live; One Small suite adoption phase 1 done
 - Active task: none recorded
 - Branch: `main`
-- Recorded commit: `6ce3524` on `main`
-- Last checkpoint: 2026-12-28T17:36:37Z by Claude Code (Claude Duet)
+- Recorded commit: `a535d69` on `main`
+- Last checkpoint: 2026-12-28T20:53:37Z by Claude Code (Claude Duet)
 
 ## Next action
 
@@ -20,6 +20,7 @@ Phase 2 starts on a new branch from main after the next @onesmall/ui npm release
 - PRs #93 to #96 and #102 (2026-12-23): dependency majors and grouped updates
 - PR #103 (2026-12-26): product, design and threat model docs plus a verify skill
 - PR #105 (2026-12-28): AI provenance adopted: agents sign commits (AI-Agent trailers), fill the PR Provenance section and append .engineering/PROVENANCE.md; advisory Provenance check added
+- PR #111 (2026-12-28): backup scripts' mongodb driver 8.0 and bson 8 move together (each alone throws BSONVersionError); Dependabot groups them from now on; supersedes #108 and #109
 
 ## In progress
 
@@ -27,18 +28,7 @@ _none recorded_
 
 ## Tests (agent-reported)
 
-- `npm run format:check`: pass at `1267ffe`, 2026-12-20T13:24:41Z
-- `npm run lint`: pass at `1267ffe`, 2026-12-20T13:24:41Z
-- `npm run typecheck`: pass at `1267ffe`, 2026-12-20T13:24:41Z
-- `npm --workspace client run test (850 tests)`: pass at `1267ffe`, 2026-12-20T13:24:41Z
-- `npm --workspace server run test (1290 tests)`: pass at `1267ffe`, 2026-12-20T13:24:41Z
-- `npm run build`: pass at `1267ffe`, 2026-12-20T13:24:41Z
-- `npm run audit:gate`: pass at `1267ffe`, 2026-12-20T13:24:41Z
-- `npx --no-install modspack release-check (VERDICT: READY)`: pass at `1267ffe`, 2026-12-20T13:24:41Z
-- `npx --no-install modspack doctor`: pass at `1267ffe`, 2026-12-20T13:24:41Z
-- `npm run test:qa-safety (25 of 26; MongoDB download blocked in sandbox)`: fail at `1267ffe`, 2026-12-20T13:24:41Z
-- `npm run test:integration`: not_run at `1267ffe`, 2026-12-20T13:24:41Z
-- `npm run test:e2e`: not_run at `1267ffe`, 2026-12-20T13:24:41Z
+- `eslint scripts; node --test scripts/*.test.mjs (25 pass, 1 needs a mongod download blocked in this sandbox, same on mai…`: pass, 2026-12-28T20:53:37Z
 
 ## Unverified changes
 

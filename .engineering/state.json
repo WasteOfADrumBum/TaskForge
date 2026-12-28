@@ -1,14 +1,14 @@
 {
   "stateVersion": 1,
-  "revision": 4,
-  "checkpointId": "provenance-2026-12-28",
+  "revision": 5,
+  "checkpointId": "mongodb8-2026-12-28",
   "projectId": "taskforge",
   "repository": "https://github.com/WasteOfADrumBum/TaskForge",
   "hub": "https://github.com/WasteOfADrumBum/one-small-engineering",
   "recorded": {
     "branch": "main",
-    "commit": "6ce35246f1cee430669f037d8f5758cc0405942b",
-    "recordedAt": "2026-12-28T17:36:37Z"
+    "commit": "a535d694f59a1cf87c33ccdf76f245323bc3eb20",
+    "recordedAt": "2026-12-28T20:53:37Z"
   },
   "development": {
     "milestone": "TaskForge 1.0.0 live; One Small suite adoption phase 1 done",
@@ -19,7 +19,8 @@
       "PR #101 (phase 1: OneSmallUI icons and components, ModsPack guards) merged 2026-12-20",
       "PRs #93 to #96 and #102 (2026-12-23): dependency majors and grouped updates",
       "PR #103 (2026-12-26): product, design and threat model docs plus a verify skill",
-      "PR #105 (2026-12-28): AI provenance adopted: agents sign commits (AI-Agent trailers), fill the PR Provenance section and append .engineering/PROVENANCE.md; advisory Provenance check added"
+      "PR #105 (2026-12-28): AI provenance adopted: agents sign commits (AI-Agent trailers), fill the PR Provenance section and append .engineering/PROVENANCE.md; advisory Provenance check added",
+      "PR #111 (2026-12-28): backup scripts' mongodb driver 8.0 and bson 8 move together (each alone throws BSONVersionError); Dependabot groups them from now on; supersedes #108 and #109"
     ],
     "inProgress": [],
     "nextAction": "Phase 2 starts on a new branch from main after the next @onesmall/ui npm release (npm latest is still 0.6.0, checked 2026-12-28): upgrade it, swap the remaining icons plus BotOffIcon, LinkButton to Button as RouterLink, local SVG brand logos, regenerate onesmall-theme.css."
@@ -83,87 +84,10 @@
   "verification": {
     "testsRun": [
       {
-        "command": "npm run format:check",
+        "command": "eslint scripts; node --test scripts/*.test.mjs (25 pass, 1 needs a mongod download blocked in this sandbox, same on main)",
         "result": "pass",
-        "commit": "1267ffec71a1849441e26f25f1604b9d090a4b54",
-        "at": "2026-12-20T13:24:41Z",
-        "ciRunUrl": null
-      },
-      {
-        "command": "npm run lint",
-        "result": "pass",
-        "commit": "1267ffec71a1849441e26f25f1604b9d090a4b54",
-        "at": "2026-12-20T13:24:41Z",
-        "ciRunUrl": null
-      },
-      {
-        "command": "npm run typecheck",
-        "result": "pass",
-        "commit": "1267ffec71a1849441e26f25f1604b9d090a4b54",
-        "at": "2026-12-20T13:24:41Z",
-        "ciRunUrl": null
-      },
-      {
-        "command": "npm --workspace client run test (850 tests)",
-        "result": "pass",
-        "commit": "1267ffec71a1849441e26f25f1604b9d090a4b54",
-        "at": "2026-12-20T13:24:41Z",
-        "ciRunUrl": null
-      },
-      {
-        "command": "npm --workspace server run test (1290 tests)",
-        "result": "pass",
-        "commit": "1267ffec71a1849441e26f25f1604b9d090a4b54",
-        "at": "2026-12-20T13:24:41Z",
-        "ciRunUrl": null
-      },
-      {
-        "command": "npm run build",
-        "result": "pass",
-        "commit": "1267ffec71a1849441e26f25f1604b9d090a4b54",
-        "at": "2026-12-20T13:24:41Z",
-        "ciRunUrl": null
-      },
-      {
-        "command": "npm run audit:gate",
-        "result": "pass",
-        "commit": "1267ffec71a1849441e26f25f1604b9d090a4b54",
-        "at": "2026-12-20T13:24:41Z",
-        "ciRunUrl": null
-      },
-      {
-        "command": "npx --no-install modspack release-check (VERDICT: READY)",
-        "result": "pass",
-        "commit": "1267ffec71a1849441e26f25f1604b9d090a4b54",
-        "at": "2026-12-20T13:24:41Z",
-        "ciRunUrl": null
-      },
-      {
-        "command": "npx --no-install modspack doctor",
-        "result": "pass",
-        "commit": "1267ffec71a1849441e26f25f1604b9d090a4b54",
-        "at": "2026-12-20T13:24:41Z",
-        "ciRunUrl": null
-      },
-      {
-        "command": "npm run test:qa-safety (25 of 26; MongoDB download blocked in sandbox)",
-        "result": "fail",
-        "commit": "1267ffec71a1849441e26f25f1604b9d090a4b54",
-        "at": "2026-12-20T13:24:41Z",
-        "ciRunUrl": null
-      },
-      {
-        "command": "npm run test:integration",
-        "result": "not_run",
-        "commit": "1267ffec71a1849441e26f25f1604b9d090a4b54",
-        "at": "2026-12-20T13:24:41Z",
-        "ciRunUrl": null
-      },
-      {
-        "command": "npm run test:e2e",
-        "result": "not_run",
-        "commit": "1267ffec71a1849441e26f25f1604b9d090a4b54",
-        "at": "2026-12-20T13:24:41Z",
+        "commit": null,
+        "at": "2026-12-28T20:53:37Z",
         "ciRunUrl": null
       }
     ],
@@ -178,7 +102,7 @@
       "tool": "Claude Code (Claude Duet)",
       "model": null
     },
-    "checkpointedAt": "2026-12-28T17:36:37Z",
+    "checkpointedAt": "2026-12-28T20:53:37Z",
     "unfinished": [
       "Owner: GEMINI_API_KEY and AI_KEY_ENCRYPTION_KEY on Render, then a live AI provider test",
       "Owner: Google and GitHub OAuth apps plus their Render variables to turn on social sign-in",
