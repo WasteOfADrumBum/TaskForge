@@ -43,7 +43,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^17.15.1",
     "jest": "^30.5.2",
-    "mongodb": "~7.10.1",
+    "mongodb": "~8.0.0",
     "mongodb-memory-server-core": "^12.1.0",
     "one-small-modspack": "^2.0.0",
     "prettier": "^3.10.3",
