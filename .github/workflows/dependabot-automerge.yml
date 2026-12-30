@@ -1,0 +1,49 @@
+name: Dependabot auto-merge
+
+# Turns on GitHub auto-merge (squash) for Dependabot pull requests that are not a major version
+# bump. GitHub then merges only after the branch's required status checks pass on an up-to-date
+# branch, so a broken update never lands. It does nothing when main has no required status check
+# (auto-merge would merge at once) or when the repository setting "Allow auto-merge" is off.
+# Majors stay for a person or an agent to check. See One Small Engineering docs/pr-watch.md.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions: {}
+
+jobs:
+  enable:
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository_owner == 'WasteOfADrumBum'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Enable auto-merge unless it is a major bump or main has no required check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          TITLE: ${{ github.event.pull_request.title }}
+          BASE: ${{ github.event.pull_request.base.ref }}
+        run: |
+          set -u
+          if ! gh api "repos/$REPO/rules/branches/$BASE" --jq '[.[] | select(.type == "required_status_checks")] | length' 2>/dev/null | grep -qx '[1-9][0-9]*'; then
+            echo "::notice::$BASE has no required status check, so auto-merge is left off (it would merge before CI)."
+            exit 0
+          fi
+          from=$(printf '%s' "$TITLE" | sed -nE 's/.* from v?([0-9]+)\..* to v?([0-9]+)\..*/\1/p')
+          to=$(printf '%s' "$TITLE" | sed -nE 's/.* from v?([0-9]+)\..* to v?([0-9]+)\..*/\2/p')
+          if [ -n "$from" ] && [ -n "$to" ] && [ "$from" != "$to" ]; then
+            echo "::notice::Major version bump ($from to $to); left for review."
+            exit 0
+          fi
+          if printf '%s' "$TITLE" | grep -qiE 'major'; then
+            echo "::notice::Title mentions a major update; left for review."
+            exit 0
+          fi
+          if ! gh pr merge --auto --squash "$PR_URL"; then
+            echo "::notice::Could not enable auto-merge. Turn on Settings > General > Allow auto-merge."
+          fi
