@@ -1,10 +1,10 @@
-<!-- generated from .engineering/state.json (revision 7) -->
+<!-- generated from .engineering/state.json (revision 8) -->
 
 # Handoff: taskforge
 
 Read this, then **verify against GitHub** (branch head, open PRs, CI) before continuing. Nothing below is independently verified.
 
-- Checkpoint: revision 7, `ts6-2026-12-28`, 2026-12-28T21:39:58Z by Claude Code (Claude Duet)
+- Checkpoint: revision 8, `prevention-2026-12-30`, 2026-12-30T18:14:35Z by Claude Code (Claude Duet)
 - Written by: a local edit that the agent then pushed; confirm the branch head matches
 - Uncommitted work outside this checkpoint: **none**
 
